@@ -140,6 +140,16 @@ js
 
 Einmal in Ruhe, einmal ganz links, einmal ganz rechts eingeben. Bei `raw` müssen sich die Werte ändern. Bleibt ein Wert immer bei 0, ist das Kabel unterbrochen. Nach der Reparatur: Firmware von `main` aufspielen, `cal full` eingeben und den Anweisungen folgen. Erst dann funktioniert Lenken.
 
+**Links/Rechts bleibt bei 0, obwohl das Kabel repariert ist?** Vor jedem Umstecken USB und Akku trennen.
+
+1. Kabel prüfen: Das Links/Rechts-Signal gehört an **GPIO 33** (auf manchen Boards `D33` oder `IO33`).
+2. Gegenprobe: die beiden Signalkabel an GPIO 32 und GPIO 33 tauschen, dann `js` eingeben und den Joystick in alle Richtungen bewegen.
+   - Der tote Wert reagiert jetzt auf Vor/Zurück nicht: Der Pin GPIO 33 ist defekt, weiter mit 3.
+   - Der tote Wert ist zum anderen Wert gewandert: Kabel, Lötstelle oder Joystick liefern kein Signal. Dort weitersuchen, der ESP32 ist in Ordnung.
+3. Kabel zurücktauschen, das Links/Rechts-Signal an **GPIO 34** anschließen (Ersatz: GPIO 35). In `device_config.h` die Zeile `#define JOYSTICK_Y_PIN  33` auf `34` ändern, neu aufspielen, danach `cal full`.
+
+Andere Pins gehen nicht: Nur GPIO 32 bis 39 können messen, während Bluetooth läuft. Am Pin dürfen nie mehr als 3,3 V anliegen.
+
 ## Bekannte Meldungen
 | Meldung | Bedeutung |
 |---|---|
