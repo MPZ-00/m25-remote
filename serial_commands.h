@@ -13,6 +13,7 @@
  *   log level <...>             Set logger level (none/error/warn/info/debug/verbose)
  *   log tag <name> <on|off>     Enable/disable one logger tag
  *   log all <on|off>            Enable/disable all logger tags
+ *   log mask <value>            Set all tags at once (bits as in Logger.h)
  *   debug ...                   Compatibility alias to log controls
  *   js                          One-shot joystick snapshot (raw + normalized + direction)
  *   ble                         BLE connection status for each wheel
@@ -214,6 +215,7 @@ static void _scPrintHelp() {
     _scCmdOut("  log level <none|error|warn|info|debug|verbose>");
     _scCmdOut("  log tag <name> <on|off>   names: joystick|motor|heartbeat|ble|button|state|telemetry|tx|auth");
     _scCmdOut("  log all <on|off>          Enable/disable all tags");
+    _scCmdOut("  log mask <value>          Set all tags at once, e.g. 0xFDFB7 = all but tx, motor, joystick");
     _scCmdOut("  debug ...                 Compatibility alias for existing scripts");
     _scCmdOut("  txstats [reset]           Show/reset BLE TX command counters");
     _scCmdOut("  log stop <on|off>         Enable/disable STOP lines in motor logs");
@@ -845,6 +847,18 @@ static void _scDispatch(const char* cmd, const SerialContext& ctx) {
             return;
         }
 
+        if (strncmp(arg, "mask ", 5) == 0) {
+            char* end = nullptr;
+            uint32_t mask = strtoul(arg + 5, &end, 0);
+            if (end == arg + 5 || *end != '\0') {
+                _scCmdOut("[Log] mask: use 'log mask <value>', e.g. 0xFDFB7 (bits as in Logger.h)");
+                return;
+            }
+            Logger::instance().setTagMask(mask, true);
+            _scPrintLoggerSettings();
+            return;
+        }
+
         if (strncmp(arg, "tag ", 4) == 0) {
             const char* p = arg + 4;
             char tagName[16] = { 0 };
@@ -873,7 +887,7 @@ static void _scDispatch(const char* cmd, const SerialContext& ctx) {
             return;
         }
 
-        _scCmdOut("[Log] usage: 'log', 'log level <...>', 'log tag <name> <on|off>', 'log all <on|off>'");
+        _scCmdOut("[Log] usage: 'log', 'log level <...>', 'log tag <name> <on|off>', 'log mask <value>', 'log all <on|off>'");
         return;
     }
 

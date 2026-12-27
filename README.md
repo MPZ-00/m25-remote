@@ -54,6 +54,7 @@ wheels dual|left|right  Switch wheel mode without reflashing (persisted to NVS)
 config show     Show active MACs, keys, and assist level (NVS vs build default)
 js              Joystick snapshot
 log tag motor on  Enable 20 Hz motor command logging
+log mask 0xFDFB7  Set all log tags at once (all but tx, motor, joystick)
 record start [N]  Capture BLE traffic for N seconds
 ```
 
