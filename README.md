@@ -36,9 +36,32 @@ Or set `upload_port` once in a local `settings.ini` (gitignored):
 upload_port = COM9
 ```
 
+#### Windows troubleshooting
+
+Keep the `platform =` line in `platformio.ini` as it is. `espressif32@x.y.z` installs Arduino core 2.x, which lacks `ledcAttach()`, so the firmware does not compile.
+
+**`Failed to install Python dependencies into penv` (exit code 2)**
+
+The first build replaces PlatformIO with the pioarduino version, but Windows cannot overwrite `platformio.exe` while it is running. Restart the PC, keep VS Code closed, and run this in PowerShell:
+
+```powershell
+$p = "$env:USERPROFILE\.platformio\penv\Scripts"
+& "$p\uv.exe" pip install --python "$p\python.exe" --reinstall https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+& "$p\platformio.exe" --version   # should print 6.1.19
+```
+
+**`cannot import name 'lfs' from partially initialized module 'littlefs'`**
+
+A second PlatformIO install is running on a different Python version than `.platformio\penv`. The `Executing task:` line in VS Code shows which one is used. Build and flash with the right one from the project folder:
+
+```powershell
+& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -t upload
+```
+
+To fix the VS Code upload button, run `python -m pip uninstall platformio` with the Python named in that line, turn on `platformio-ide.useBuiltinPIOCore` in the settings, and restart VS Code.
+
 ### 3. Serial interface
 
-German field-test guide (LED and beep meanings, test steps, sending logs): [`doc/feldtest.md`](doc/feldtest.md)
 
 Connect at 115200 baud, type `help`. Key commands:
 
