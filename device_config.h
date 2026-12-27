@@ -169,6 +169,10 @@
 #define JOYSTICK_MIN_HALF_SPAN       300  // shortest center-to-end travel 'cal full' accepts
 // Rest center vs. 'cal full' midpoint; catches a stick held deflected at boot
 #define JOYSTICK_CENTER_TOLERANCE 400
+// Power-on rest check. With a stored center the stick only has to read neutral;
+// without one the center is still unknown and gets measured after the long hold.
+#define BOOT_REST_HOLD_MS          300
+#define BOOT_REST_HOLD_UNCAL_MS    5000
 #define ADC_SAMPLES         10          // Oversampling for noise reduction
 
 // ---------------------------------------------------------------------------
@@ -180,6 +184,7 @@
 #define VMAX_LEARNING   30   // 3 km/h  - learning / slow mode
 
 // Reverse speed is limited to this fraction of forward Vmax
+// (default; 'reverse' serial command overrides it in NVS)
 #define VMAX_REVERSE_RATIO  0.50f
 
 // Differential steering: inner wheel speed = outer * (1 - TURN_REDUCTION)

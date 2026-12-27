@@ -226,6 +226,13 @@ inline void ledFlashConfirm(uint8_t count) {
     _ledSetDuty(_ledBle.pin, LED_DUTY_OFF);
 }
 
+// Status, hill hold and assist together; blue stays reserved for the wheel link
+inline void ledSetStartupCheck(LedMode mode) {
+    _ledSetMode(_ledStatus, mode);
+    _ledSetMode(_ledHillHold, mode);
+    _ledSetMode(_ledAssist, mode);
+}
+
 // Explicit BLE LED mode override - use only for special cases (e.g. device shutdown).
 inline void ledSetBleMode(LedMode mode) {
     _ledSetMode(_ledBle, mode);
@@ -248,9 +255,9 @@ inline void ledTick() {
 inline void ledStartupTest() {
     for (LedState* l : _ledById) {
         _ledSetDuty(l->pin, LED_DUTY_ON);
-        delay(120);
-        _ledSetDuty(l->pin, LED_DUTY_OFF);
         delay(60);
+        _ledSetDuty(l->pin, LED_DUTY_OFF);
+        delay(20);
     }
 }
 

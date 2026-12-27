@@ -250,6 +250,7 @@ static void _scPrintHelp() {
     _scCmdOut("  curve <0.1-5.0>           Joystick response curve (persisted)  1.0=linear, >1=softer near center");
     _scCmdOut("  ramp <0-1000>             Max speed change per second, in speed-percent (persisted)  0=disabled");
     _scCmdOut("  turnreduction <0-1>       Inner-wheel turn softening (persisted)  0=none, 1=inner wheel stops");
+    _scCmdOut("  reverse [0.1-1]           Max reverse speed as fraction of forward (persisted)  1=same as forward");
     _scCmdOut("  feel [name]               List (with current values) or apply a preset, showing the diff: learning|indoor|outdoor");
     _scCmdOut("  hillhold <on|off>         Toggle hill hold");
     _scCmdOut("  recal                     Recalibrate joystick center (keep stick centered)");
@@ -599,6 +600,7 @@ static bool _scRunFullCal(unsigned long holdMs, Supervisor* sup) {
     buzzerPlay(BUZZ_CONFIRM);
     _scCalWait(200);
     if (joystickRecalibrate()) {
+        nvsSaveJsCenter(_jsXCenter, _jsYCenter);
         if (sup && sup->isArmInhibited()) {
             sup->setArmInhibit(false);
             _scCmdOut("[Cal] Arming unlocked");
@@ -1153,6 +1155,30 @@ static void _scDispatch(const char* cmd, const SerialContext& ctx) {
         return;
     }
 
+    // reverse [ratio]
+    if (strcmp(cmd, "reverse") == 0 || strncmp(cmd, "reverse ", 8) == 0) {
+        if (!ctx.mapperCfg) {
+            _scCmdOut("reverse: mapper config not available");
+            return;
+        }
+        if (strcmp(cmd, "reverse") == 0) {
+            _scCmdOutf("[Reverse] %.2f of forward speed = %.1f km/h  Set with: 'reverse <0.1-1>'",
+                ctx.mapperCfg->reverseRatio,
+                _scPctToKmh((int)(ctx.mapperCfg->maxSpeedNormal * ctx.mapperCfg->reverseRatio + 0.5f)));
+            return;
+        }
+        float val = atof(cmd + 8);
+        if (!(val >= 0.1f && val <= 1.0f)) {
+            _scCmdOut("reverse: value must be 0.1-1 (1 = as fast as forward)");
+            return;
+        }
+        ctx.mapperCfg->reverseRatio = val;
+        if (ctx.mapper) ctx.mapper->setConfig(*ctx.mapperCfg);
+        bool saved = nvsSaveReverseRatio(val);
+        _scCmdOutf("[Reverse] -> %.2f%s", val, saved ? "  (persisted to NVS)" : "  (NVS save failed - runtime only)");
+        return;
+    }
+
     // feel [name]  -- apply a bundled speed/curve/ramp/turn preset
     if (strcmp(cmd, "feel") == 0 || strncmp(cmd, "feel ", 5) == 0) {
         if (!ctx.mapperCfg) {
@@ -1242,8 +1268,12 @@ static void _scDispatch(const char* cmd, const SerialContext& ctx) {
         _scCmdOut("Recalibrating joystick center - keep joystick at rest...");
         if (!ctx.fnRecalibrate()) {
             _scCmdOut("recal: sample rejected (stick off-center or 'cal full' outdated)");
+            return;
         }
-        else if (ctx.supervisor && ctx.supervisor->isArmInhibited() && joystickHasRangeCalibration()) {
+#ifndef NO_JOYSTICK
+        if (joystickHasRangeCalibration()) nvsSaveJsCenter(_jsXCenter, _jsYCenter);
+#endif
+        if (ctx.supervisor && ctx.supervisor->isArmInhibited() && joystickHasRangeCalibration()) {
             ctx.supervisor->setArmInhibit(false);
             _scCmdOut("recal: arming unlocked");
         }

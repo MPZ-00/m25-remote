@@ -206,19 +206,26 @@ static void enterOff() {
     esp_deep_sleep_start();
 }
 
-static bool powerOnSafetyCheck() {
+// Returns once the stick is verified at rest. storedCenter: compare against the
+// saved center (short); otherwise only against the calibrated midpoint (long).
+static bool powerOnSafetyCheck(bool storedCenter) {
+    const uint32_t holdMs = storedCenter ? BOOT_REST_HOLD_MS : BOOT_REST_HOLD_UNCAL_MS;
+    ledSetStartupCheck(LED_ON);
 #ifdef NO_JOYSTICK
     Logger::instance().logForced(LogLevel::INFO, TAG_SAFETY, __FILE__, __LINE__,
         "NO_JOYSTICK: press E-stop to confirm, or send 'confirm' via serial");
 #else
     Logger::instance().logForced(LogLevel::INFO, TAG_SAFETY, __FILE__, __LINE__,
-        "Power-on check: center joystick and hold for 5 seconds");
+        "Power-on check: let go of the joystick (%s)",
+        storedCenter ? "calibrated" : "no stored center, hold still for 5 seconds");
     Logger::instance().logForced(LogLevel::INFO, TAG_SAFETY, __FILE__, __LINE__,
         "(Send 'confirm' via serial or press E-stop to skip)");
 #endif
 
     uint32_t centeredSince = 0;
     bool     centered = false;
+    bool     warned = false;
+    uint32_t driftSince = 0;
     char     scBuf[16];
     uint8_t  scLen = 0;
 
@@ -243,21 +250,37 @@ static bool powerOnSafetyCheck() {
 
 #ifndef NO_JOYSTICK
         // Not js.inDeadzone: a stick held at boot is "centered" relative to itself
-        if (joystickRawNearExpectedCenter(joystickReadRaw())) {
+        JoystickRaw raw = joystickReadRaw();
+        bool nearCenter = joystickRawNearExpectedCenter(raw);
+        bool atRest = storedCenter ? joystickNormalize(raw).inDeadzone : nearCenter;
+        if (atRest) {
             if (!centered) {
                 centered = true;
                 centeredSince = millis();
-                LOG_INFO(TAG_SAFETY, "Joystick centered - hold for 5 seconds");
+                ledSetStartupCheck(LED_ON);
+            }
+        }
+        else if (centered || !warned) {
+            centered = false;
+            warned = true;
+            ledSetStartupCheck(LED_BLINK_FAST);
+            buzzerPlay(BUZZ_WARNING);
+            LOG_WARN(TAG_SAFETY, "Joystick not at rest (X=%d Y=%d) - let go of it", raw.x, raw.y);
+        }
+
+        // Stored center no longer matches the stick: fall back to measuring it again
+        if (storedCenter && nearCenter && !atRest) {
+            if (driftSince == 0) driftSince = millis();
+            if (millis() - driftSince >= BOOT_REST_HOLD_UNCAL_MS) {
+                LOG_WARN(TAG_SAFETY, "Stored joystick center outdated - measuring again");
+                return false;
             }
         }
         else {
-            if (centered) {
-                centered = false;
-                LOG_WARN(TAG_SAFETY, "Joystick off-center, re-center and hold");
-            }
+            driftSince = 0;
         }
 
-        if (centered && ((millis() - centeredSince) >= 5000)) {
+        if (centered && ((millis() - centeredSince) >= holdMs)) {
             LOG_INFO(TAG_SAFETY, "Check PASSED (auto-confirmed)");
             return true;
         }
@@ -360,6 +383,13 @@ void setup() {
         }
     }
 #endif
+    bool storedCenter = false;
+#ifndef NO_JOYSTICK
+    {
+        int cx = 0, cy = 0;
+        storedCenter = nvsLoadJsCenter(&cx, &cy) && joystickSetCenter(cx, cy);
+    }
+#endif
     bool stickVerifiedAtRest = false;
     if (nvsSelfTestPending()) {
         SelfTestResult r = selfTestRun();
@@ -387,13 +417,19 @@ void setup() {
             "Power-on center hold skipped: self-test just verified the stick at rest");
     }
     else {
-        powerOnSafetyCheck();
+        stickVerifiedAtRest = powerOnSafetyCheck(storedCenter) && storedCenter;
     }
-    Logger::instance().logForced(LogLevel::INFO, TAG_JOYSTICK, __FILE__, __LINE__,
-        "Recalibrating joystick after safety check");
-    if (!joystickRecalibrate()) {
-        // Neutral interlock still blocks driving until the stick reads centered
-        buzzerPlay(BUZZ_WARNING);
+    ledSetStartupCheck(LED_OFF);
+    if (!stickVerifiedAtRest) {
+        if (!joystickRecalibrate()) {
+            // Neutral interlock still blocks driving until the stick reads centered
+            buzzerPlay(BUZZ_WARNING);
+        }
+#ifndef NO_JOYSTICK
+        else if (joystickHasRangeCalibration()) {
+            nvsSaveJsCenter(_jsXCenter, _jsYCenter);
+        }
+#endif
     }
 
     // Load persisted wheel mode before bleInit so the boot log shows the
@@ -436,6 +472,15 @@ void setup() {
             // mapper was constructed before setup() with the default config copy
             mapper.setConfig(mapperConfig);
             LOG_INFO(TAG_BOOT, "Max speed (normal) loaded from NVS: %u%%", savedSpeed);
+        }
+    }
+
+    {
+        float savedReverse = 0.0f;
+        if (nvsLoadReverseRatio(&savedReverse)) {
+            mapperConfig.reverseRatio = savedReverse;
+            mapper.setConfig(mapperConfig);
+            LOG_INFO(TAG_BOOT, "Reverse ratio loaded from NVS: %.2f", savedReverse);
         }
     }
 

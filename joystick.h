@@ -334,6 +334,15 @@ inline bool joystickRawNearExpectedCenter(const JoystickRaw& raw) {
         && abs(raw.y - joystickExpectedCenterY()) <= JOYSTICK_CENTER_TOLERANCE;
 }
 
+// Use a center stored by an earlier calibration instead of the boot sample.
+// Refused if it cannot belong to the active range.
+inline bool joystickSetCenter(int x, int y) {
+    if (!joystickRawNearExpectedCenter({ x, y }) || !_jsRangeCalibrated) return false;
+    _jsXCenter = x;
+    _jsYCenter = y;
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Re-calibrate center position at runtime (joystick must be at rest).
 // Lighter than joystickInit(): skips pin setup, warm-up reads, boot probe,

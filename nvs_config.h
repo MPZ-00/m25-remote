@@ -409,6 +409,37 @@ inline bool nvsLoadTurnReduction(float* v) {
     return true;
 }
 
+inline bool nvsSaveReverseRatio(float v) {
+    Preferences p;
+    if (!p.begin(NVS_NAMESPACE, /*readOnly=*/false)) return false;
+    bool ok = p.putFloat("rev_ratio", v) == sizeof(float);
+    p.end();
+    return ok;
+}
+
+inline bool nvsLoadReverseRatio(float* v) {
+    Preferences p;
+    if (!p.begin(NVS_NAMESPACE, /*readOnly=*/false)) return false;
+    float val = p.getFloat("rev_ratio", -1.0f);
+    p.end();
+    if (!(val >= 0.1f && val <= 1.0f)) return false;
+    *v = val;
+    return true;
+}
+
+// Joystick rest center in logical axes, measured by 'cal full' / 'recal'
+inline bool nvsSaveJsCenter(int x, int y) {
+    return nvsSaveU16("js_cx", (uint16_t)x) && nvsSaveU16("js_cy", (uint16_t)y);
+}
+
+inline bool nvsLoadJsCenter(int* x, int* y) {
+    uint16_t cx = 0, cy = 0;
+    if (!nvsLoadU16("js_cx", &cx) || !nvsLoadU16("js_cy", &cy)) return false;
+    *x = cx;
+    *y = cy;
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Wheel mode (WHEEL_MODE_DUAL / LEFT_ONLY / RIGHT_ONLY) - bench testing with
 // a single wheel without reflashing.

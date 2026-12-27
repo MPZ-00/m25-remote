@@ -49,6 +49,7 @@ stop            Emergency stop → FAILSAFE
 reset           FAILSAFE → reconnect
 setmac / setkey Change wheel credentials (persisted to NVS)
 assist <0|1|2>  Set assist level: 0=indoor 1=outdoor 2=learning (persisted to NVS)
+reverse <0.1-1> Max reverse speed as fraction of forward (persisted to NVS)
 wheels dual|left|right  Switch wheel mode without reflashing (persisted to NVS)
 config show     Show active MACs, keys, and assist level (NVS vs build default)
 js              Joystick snapshot

@@ -34,7 +34,7 @@ Alles hier wird im Serial Monitor eingegeben: **115200 Baud, Zeilenende "LF" ode
 
 2x Piepen heißt nicht immer, dass beide Räder da sind. Entscheidend ist Blau: Nur **Dauerlicht** heißt beide Räder.
 
-**Nach dem Einschalten sind die LEDs aus, das ist normal.** Joystick loslassen und 5 Sekunden nicht berühren. Erst danach beginnt die Verbindungssuche, und Blau blinkt.
+**Beim Einschalten** leuchten Status, Hill-Hold und Assist kurz gemeinsam: Die Fernbedienung prüft, ob der Joystick in Ruhe ist. Beim ersten Start nach dem Update dauert das 5 Sekunden, danach unter einer Sekunde. Blinken alle drei schnell und piept es 3x, wird der Joystick berührt: loslassen.
 
 **Not-Halt-Taster:** 1x drücken stoppt. Nochmal drücken hebt den Not-Halt auf und verbindet neu.
 
@@ -65,7 +65,7 @@ git pull
 pio run -t upload
 ```
 
-Kontrolle: Nach dem Start muss in der ersten Zeile `+5c57eb8` stehen. `+1b2333a` ist der alte Stand, der beim Trennen abstürzen kann.
+Kontrolle: Nach dem Start muss in der ersten Zeile `+5c57eb8` stehen. `+1b2333a` ist der alte Stand, der beim Trennen abstürzen kann. Bei `main` steht dort eine andere Kennung, bitte mitschicken.
 
 ## Schritt 3: Logging einstellen
 Einmal eingeben, bleibt gespeichert:
@@ -145,10 +145,34 @@ Einmal in Ruhe, einmal ganz links, einmal ganz rechts eingeben. Bei `raw` müsse
 |---|---|
 | `retrieveDescriptors() ... Unknown` | harmlos, kommt beim Verbinden |
 | `Pin is not configured as analog channel` | kommt beim Start, bisher ohne Auswirkung |
-| `Connection failed ... status=133` | Verbindungsversuch zum Rad gescheitert |
-| `Connection failed ... status=255` | Verbindung beim Aufbau abgebrochen |
+| `wheel ready in ... ms` | Rad verbunden, mit benötigter Zeit |
+| `link lost after ... s` | Verbindung verloren, mit Dauer und Grund |
+| `connect failed after ... s` | Verbindungsversuch gescheitert, Grund siehe unten |
+| `status=133`, `status=255` | alte Firmware ohne genauen Grund, bitte aktualisieren |
 | `ADC near rail` | ein Joystick-Signal fehlt, Kabel prüfen |
 | `assert failed` und `Rebooting...` | Absturz, bitte den ganzen Text schicken |
+
+Der Grund steht hinter `connect failed` oder `link lost`:
+
+| Grund | Was tun |
+|---|---|
+| `wheel not found` | Rad einschalten, näher herangehen, Handy-App schließen |
+| `wheel was heard but did not complete the connection` | Rad ist an, aber der Funk ist schlecht oder das Rad beschäftigt: näher herangehen, Rad aus- und einschalten |
+| `wheel stopped answering` | Rad aus, zu weit weg oder gestört |
+| `wheel closed the connection` | das Rad hat selbst getrennt |
+| `closed by this remote` | die Fernbedienung hat getrennt, zum Beispiel nach Not-Halt |
+| `refused by the Bluetooth stack of this remote` | Fehler in der Fernbedienung: `restart` |
+
+## Rückwärtsfahrt einstellen
+`reverse` legt fest, wie schnell es rückwärts geht, im Verhältnis zu vorwärts. Der Wert bleibt gespeichert. Nacheinander testen, jeweils gerade und mit Kurve:
+
+```
+reverse 0.33
+reverse 0.5
+reverse 1
+```
+
+0.5 ist die Voreinstellung. Bei 1 fährt der Stuhl rückwärts so schnell wie vorwärts, deshalb diesen Wert zuletzt testen. Notieren, was sich am besten anfühlt.
 
 ## Weitere Befehle
 | Befehl | Wirkung |
