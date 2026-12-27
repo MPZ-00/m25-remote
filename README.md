@@ -38,6 +38,8 @@ upload_port = COM9
 
 ### 3. Serial interface
 
+German field-test guide (LED and beep meanings, test steps, sending logs): [`doc/feldtest.md`](doc/feldtest.md)
+
 Connect at 115200 baud, type `help`. Key commands:
 
 ```
@@ -52,6 +54,12 @@ config show     Show active MACs, keys, and assist level (NVS vs build default)
 js              Joystick snapshot
 log tag motor on  Enable 20 Hz motor command logging
 record start [N]  Capture BLE traffic for N seconds
+```
+
+Summarize a captured log (collapses repeats, decodes connect errors and crashes):
+
+```bash
+python tools/analyze_log.py session.log --elf .pio/build/esp32dev/firmware.elf
 ```
 
 ## State Machine
