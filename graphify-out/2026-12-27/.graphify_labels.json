@@ -8,7 +8,6 @@
   "31": "BLE Record Entry Struct",
   "33": "BLE Client Disconnect Callbacks",
   "34": "RFCOMM Env Loader Script",
-  "35": "Motor Command Struct",
   "36": "Log Tag Info Struct",
   "38": "Legacy System State Bridge",
   "39": "Joystick Calibration Persistence",

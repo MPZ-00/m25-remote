@@ -270,9 +270,9 @@
     "semantic_hash": "1f90502a658d40ff9894f78f848ea1f4"
   },
   "serial_commands.h": {
-    "mtime": 1798378439.982098,
-    "seen": 1798378724.8314116,
-    "ast_hash": "ed24135880947e69cac1b49021317671",
+    "mtime": 1798406049.8321056,
+    "seen": 1798406082.1596694,
+    "ast_hash": "57c35496b223c8246f06a11767592e69",
     "semantic_hash": ""
   },
   "supervisor.cpp": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798378688.5403702,
-    "seen": 1798378724.831436,
-    "ast_hash": "1a1bb66a856b3ed26966432025028850",
+    "mtime": 1798406049.8331099,
+    "seen": 1798406082.1596866,
+    "ast_hash": "c8ae73d6aaca278e3a8f327f7f231194",
     "semantic_hash": ""
   },
   "ROADMAP.md": {
@@ -857,16 +857,10 @@
     "ast_hash": "dd2261a4b12b4de106697af5cfa32da3",
     "semantic_hash": ""
   },
-  "conversation-and-log.md": {
-    "mtime": 1798376492.6594856,
-    "seen": 1798376793.541041,
-    "ast_hash": "8d2b4750bf8470fdcf49f2838d0b7d35",
-    "semantic_hash": ""
-  },
   "doc/feldtest.md": {
-    "mtime": 1798378688.5393374,
-    "seen": 1798378724.8314524,
-    "ast_hash": "352e21008091fe37e06cadbc9d29a62f",
+    "mtime": 1798406035.403772,
+    "seen": 1798406082.1596951,
+    "ast_hash": "3a372a98451480706e5cc0c1a6602f5a",
     "semantic_hash": ""
   },
   "quiet_ble.py": {

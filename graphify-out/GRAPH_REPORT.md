@@ -1,17 +1,17 @@
 # Graph Report - m25-remote  (2026-12-27)
 
 ## Corpus Check
-- 99 files · ~247,394 words
+- 98 files · ~245,836 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 80 file(s) not represented in the graph (top: .step 32, .stl 21, .ino 9)
 
 ## Summary
-- 3726 nodes · 6527 edges · 225 communities (137 shown, 88 thin omitted)
+- 3725 nodes · 6527 edges · 224 communities (137 shown, 87 thin omitted)
 - Extraction: 87% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 814 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `69cd2a27`
+- Built from commit: `43722804`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -265,7 +265,7 @@
 - **Supervisor State Machine** — claude_supervisorstate, claude_systemstate, claude_onsupervisorstatechange [EXTRACTED 1.00]
 - **M25 Remote Control Protocol Command Mapping** — doc_m25_protocol, doc_remote_control_design, doc_esp32_remote_design_spec [INFERRED 0.80]
 
-## Communities (225 total, 88 thin omitted)
+## Communities (224 total, 87 thin omitted)
 
 ### Community 0 - "m25_ble.cpp"
 Cohesion: 0.04
@@ -823,14 +823,14 @@ Nodes (3): Enclosure preview site, GitHub Pages, Run
 
 ## Knowledge Gaps
 - **241 isolated node(s):** `NONE`, `ERROR`, `WARN`, `INFO`, `DEBUG` (+236 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1637 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **88 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1636 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **87 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `fake_wheel README` connect `m25_protocol.h` to `_connectWheel`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
 - **Are the 70 inferred relationships involving `_scDispatch()` (e.g. with `buttonsPrintDebug()` and `eventLogClear()`) actually correct?**
   _`_scDispatch()` has 70 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NONE`, `ERROR`, `WARN` to the rest of the system?**
