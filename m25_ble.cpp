@@ -272,6 +272,9 @@ struct LinkDiag {
     volatile int      reason;      // HCI disconnect reason, -1 = none seen
     volatile uint16_t interval;    // 1.25 ms units
     volatile uint32_t upSinceMs;   // 0 = link down
+    volatile uint32_t lastRxMs;    // last notification, 0 = none on this link
+    volatile int8_t   rssi;        // dBm, 0 = not measured on this link
+    volatile int8_t   rssiMin;
 };
 static LinkDiag _linkDiag[WHEEL_COUNT];
 
@@ -285,7 +288,7 @@ static const char* _linkReasonStr(int reason) {
     case 0x22:  return "wheel did not answer in time";
     case 0x3B:  return "wheel rejected the link timing";
     case 0x3D:  return "link encryption failed";
-    case 0x3E:  return "wheel was heard but did not complete the connection (weak signal, interference or wheel busy)";
+    case 0x3E:  return "wheel was heard but did not answer the connect request";
     case 0x100: return "connection attempt cancelled";
     default:    return nullptr;
     }
@@ -299,6 +302,28 @@ static const char* _connectFailStr(const LinkDiag& d, uint32_t elapsedMs) {
     if (elapsedMs < 200)
         return "refused by the Bluetooth stack of this remote, wheel was not asked";
     return "attempt failed without a reason from the stack";
+}
+
+static void _gapDiagHandler(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* p) {
+    if (event != ESP_GAP_BLE_READ_RSSI_COMPLETE_EVT) return;
+    if (p->read_rssi_cmpl.status != ESP_BT_STATUS_SUCCESS) return;
+    for (int i = 0; i < WHEEL_COUNT; i++) {
+        LinkDiag& d = _linkDiag[i];
+        if (d.upSinceMs == 0 || memcmp(d.bda, p->read_rssi_cmpl.remote_addr, 6) != 0) continue;
+        d.rssi = p->read_rssi_cmpl.rssi;
+        if (d.rssiMin == 0 || d.rssi < d.rssiMin) d.rssiMin = d.rssi;
+    }
+}
+
+static void _requestRssi(LinkDiag& d) {
+    esp_bd_addr_t bda;
+    memcpy(bda, d.bda, sizeof(bda));
+    esp_ble_gap_read_rssi(bda);   // answer arrives in _gapDiagHandler
+}
+
+static void _rssiStr(const LinkDiag& d, char* out, size_t size) {
+    if (d.rssi == 0) snprintf(out, size, "signal unknown");
+    else snprintf(out, size, "signal %d dBm, worst %d", (int)d.rssi, (int)d.rssiMin);
 }
 
 // Runs on the BT task, after BLEClient handled the same event. DISCONNECT is
@@ -319,19 +344,32 @@ static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble
         }
         else if (event == ESP_GATTC_OPEN_EVT) {
             d.openStatus = p->open.status;
-            if (p->open.status == ESP_GATT_OK) d.upSinceMs = millis() | 1;
+            if (p->open.status == ESP_GATT_OK) {
+                d.lastRxMs = 0;
+                d.rssi = 0;
+                d.rssiMin = 0;
+                d.upSinceMs = millis() | 1;
+                _requestRssi(d);
+            }
         }
         else {
             d.reason = p->disconnect.reason;
             if (d.upSinceMs == 0) continue;
-            const uint32_t upMs = millis() - d.upSinceMs;
+            const uint32_t now = millis();
+            const uint32_t upMs = now - d.upSinceMs;
             d.upSinceMs = 0;
+            char sig[40], rx[40];
+            _rssiStr(d, sig, sizeof(sig));
+            const uint32_t quietMs = now - d.lastRxMs;
+            if (d.lastRxMs == 0) snprintf(rx, sizeof(rx), "never answered");
+            else snprintf(rx, sizeof(rx), "last answer %lu.%lu s before",
+                (unsigned long)(quietMs / 1000), (unsigned long)(quietMs % 1000 / 100));
             const char* why = _linkReasonStr(d.reason);
             Logger::instance().logForced(LogLevel::WARN, TAG_BLE, __FILE__, __LINE__,
-                "%s wheel: link lost after %lu.%lu s: %s [reason 0x%02X]",
+                "%s wheel: link lost after %lu.%lu s: %s [reason 0x%02X, %s, %s]",
                 i == WHEEL_LEFT ? "Left" : "Right",
                 (unsigned long)(upMs / 1000), (unsigned long)(upMs % 1000 / 100),
-                why ? why : "unknown reason", (unsigned)d.reason);
+                why ? why : "unknown reason", (unsigned)d.reason, sig, rx);
         }
     }
 }
@@ -1449,6 +1487,7 @@ void _notifyCallback(BLERemoteCharacteristic* pChar, uint8_t* pData, size_t leng
             _bleRecordFrame(BLE_REC_RX, (uint8_t)i, pData, length);
             // Update notify timestamp so the stale-notify watchdog knows this wheel is alive
             _wheels[i].lastNotifyMs = millis();
+            _linkDiag[i].lastRxMs = millis() | 1;
 
             // Raw hex dump (TAG_TX: low-level frame debugging)
             if (Logger::instance().isTagEnabled(TAG_TX)) {
@@ -2035,10 +2074,12 @@ bool _connectWheel(int idx) {
     w.consecutiveFails = 0;
 #if M25_TRANSPORT_BLE
     const uint32_t totalMs = millis() - connectStartMs;
+    char sig[40];
+    _rssiStr(_linkDiag[idx], sig, sizeof(sig));
     Logger::instance().logForced(LogLevel::INFO, TAG_BLE, __FILE__, __LINE__,
-        "%s wheel ready in %lu ms (link %lu, setup %lu, interval %u.%02u ms)", wheelName,
+        "%s wheel ready in %lu ms (link %lu, setup %lu, interval %u.%02u ms, %s)", wheelName,
         (unsigned long)totalMs, (unsigned long)linkMs, (unsigned long)(totalMs - linkMs),
-        (unsigned)(_linkDiag[idx].interval * 5 / 4), (unsigned)(_linkDiag[idx].interval * 125 % 100));
+        (unsigned)(_linkDiag[idx].interval * 5 / 4), (unsigned)(_linkDiag[idx].interval * 125 % 100), sig);
 #else
     LOG_INFO(TAG_BLE, "%s wheel ready", wheelName);
 #endif
@@ -2091,6 +2132,7 @@ void bleInit(const char* deviceName) {
     }
 #if M25_TRANSPORT_BLE
     BLEDevice::setCustomGattcHandler(_gattcDiagHandler);
+    BLEDevice::setCustomGapHandler(_gapDiagHandler);
     BLEDevice::init(deviceName);
     LOG_INFO(TAG_BLE, "Device initialized");
 #endif
@@ -2640,6 +2682,16 @@ void bleTick() {
         bleRecordDump();
     }
 
+#if M25_TRANSPORT_BLE
+    static uint32_t lastRssiMs = 0;
+    if (millis() - lastRssiMs >= BLE_RSSI_INTERVAL_MS) {
+        lastRssiMs = millis();
+        for (LinkDiag& d : _linkDiag) {
+            if (d.upSinceMs != 0) _requestRssi(d);
+        }
+    }
+#endif
+
     if (!_bleAutoReconnect) return;
     uint32_t now = millis();
     for (int i = 0; i < WHEEL_COUNT; i++) {
@@ -2899,6 +2951,13 @@ void blePrintWheelDetails() {
 
         _WD_LOG("  connected    : %s", w.connected ? "yes" : "no");
         _WD_LOG("  protocolRdy  : %s", w.protocolReady ? "yes" : "no");
+#if M25_TRANSPORT_BLE
+        if (_linkDiag[i].upSinceMs != 0) {
+            char sig[40];
+            _rssiStr(_linkDiag[i], sig, sizeof(sig));
+            _WD_LOG("  signal       : %s", sig);
+        }
+#endif
         _WD_LOG("  failCount    : %u / %u", (unsigned)w.consecutiveFails,
             (unsigned)BLE_MAX_RECONNECT_FAILS);
         _WD_LOG("  txFailStreak : %u", (unsigned)w.txFailStreak);

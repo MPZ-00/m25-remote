@@ -150,6 +150,7 @@ static const uint8_t M25_ASSIST_LEVEL_MAP[ASSIST_COUNT] = { 0, 1, 2 };
 #define BLE_CONN_INTERVAL_MIN     12     // 15 ms
 #define BLE_CONN_INTERVAL_MAX     24     // 30 ms
 #define BLE_CONN_TIMEOUT          600    // 6 s
+#define BLE_RSSI_INTERVAL_MS      2000
 // The stack gives up on a silent wheel after 30 s
 #define BLE_CONNECT_ABSENT_MS     25000
 // GATT service discovery can lag after link-level connect on some wheels.
