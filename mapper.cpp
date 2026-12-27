@@ -64,6 +64,14 @@ bool Mapper::map(const ControlState &state, CommandFrame &outCommand)
     if (_config.reverseRatio < 1.0f)
     {
         float reverseMax = maxSpeed * _config.reverseRatio;
+        // Both wheels reversing: scale together. Clipping them one by one
+        // levels the difference between them, which is the steering.
+        float fastest = max(-left, -right);
+        if (left <= 0.0f && right <= 0.0f && fastest > reverseMax)
+        {
+            left *= reverseMax / fastest;
+            right *= reverseMax / fastest;
+        }
         if (left < -reverseMax)
             left = -reverseMax;
         if (right < -reverseMax)

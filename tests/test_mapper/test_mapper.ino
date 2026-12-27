@@ -183,23 +183,23 @@ void testDifferentialDrive() {
     ASSERT_EQ(-100, cmd.leftSpeed, "Pure backward: left wheel");
     ASSERT_EQ(-100, cmd.rightSpeed, "Pure backward: right wheel");
     
-    // Test 3: Pure right turn (in-place)
+    // Test 3: Pure left turn (in-place, vy > 0 = left)
     state.vx = 0.0f;
     state.vy = 1.0f;
     mapper.map(state, cmd);
-    ASSERT_EQ(-100, cmd.leftSpeed, "Pure right turn: left wheel");
-    ASSERT_EQ(100, cmd.rightSpeed, "Pure right turn: right wheel");
+    ASSERT_EQ(-100, cmd.leftSpeed, "Pure left turn: left wheel");
+    ASSERT_EQ(100, cmd.rightSpeed, "Pure left turn: right wheel");
     
-    // Test 4: Pure left turn (in-place)
+    // Test 4: Pure right turn (in-place)
     state.vx = 0.0f;
     state.vy = -1.0f;
     mapper.map(state, cmd);
-    ASSERT_EQ(100, cmd.leftSpeed, "Pure left turn: left wheel");
-    ASSERT_EQ(-100, cmd.rightSpeed, "Pure left turn: right wheel");
+    ASSERT_EQ(100, cmd.leftSpeed, "Pure right turn: left wheel");
+    ASSERT_EQ(-100, cmd.rightSpeed, "Pure right turn: right wheel");
     
     // Test 5: Forward + right (arc turn)
     state.vx = 1.0f;
-    state.vy = 0.5f;
+    state.vy = -0.5f;
     mapper.map(state, cmd);
     ASSERT_TRUE(cmd.leftSpeed > cmd.rightSpeed, "Forward+right: left > right");
     ASSERT_TRUE(cmd.leftSpeed > 0, "Forward+right: both positive");
@@ -331,6 +331,17 @@ void testReverseSpeedLimit() {
     mapper.map(state, cmd);
     ASSERT_EQ(-50, cmd.leftSpeed, "Reverse cap: spinning wheel limited to -50");
     ASSERT_EQ(100, cmd.rightSpeed, "Reverse cap: forward-turning wheel stays full");
+
+    // Reversing while steering: both wheels scale together, so the turn survives the cap
+    state.vx = -1.0f;
+    state.vy = 0.25f;
+    mapper.map(state, cmd);
+    ASSERT_EQ(-50, cmd.leftSpeed, "Reverse cap: outer wheel at the cap");
+    ASSERT_EQ(-30, cmd.rightSpeed, "Reverse cap: inner wheel keeps the turn ratio");
+    state.vy = -0.25f;
+    mapper.map(state, cmd);
+    ASSERT_EQ(-30, cmd.leftSpeed, "Reverse cap: mirrored turn, inner wheel");
+    ASSERT_EQ(-50, cmd.rightSpeed, "Reverse cap: mirrored turn, outer wheel");
 
     // A reverse command already below the cap is untouched
     state.vx = -0.25f;
