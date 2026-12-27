@@ -43,7 +43,7 @@ Supervisor::Supervisor(Mapper& mapper, const SupervisorConfig& config)
     , _driveEntryMs(0)
     , _reconnectNotBeforeMs(0)
     , _reconnectReqCooldownUntilMs(0)
-    , _partialReconnect(false)
+    , _failedRounds(0)
     , _connectionRequested(false)
     , _lastLeftConnected(false)
     , _lastRightConnected(false)
@@ -475,7 +475,7 @@ void Supervisor::handleConnecting() {
         // All budgets consumed (or all wheels connected). Decide outcome.
         if (bleAllConnected()) {
             LOG_INFO(TAG_SUPERVISOR, "Connected successfully (all wheels)");
-            _partialReconnect = false;
+            _failedRounds = 0;
             memset(_wheelRetries, 0, sizeof(_wheelRetries));
             _lastLeftConnected = bleIsConnected(WHEEL_LEFT);
             _lastRightConnected = bleIsConnected(WHEEL_RIGHT);
@@ -484,32 +484,20 @@ void Supervisor::handleConnecting() {
             return;
         }
 
-        if (_partialReconnect) {
-            // The dropped wheel couldn't be recovered - escalate to a full
-            // disconnect + reconnect of all wheels.
-            LOG_WARN(TAG_SUPERVISOR, "Partial reconnect failed - doing full reconnect");
-            bleDisconnect();
-            _partialReconnect = false;
-            memset(_wheelRetries, 0, sizeof(_wheelRetries));
-            _connectAttemptMs = 0;   // spawn next task immediately
-            return;                  // stay in CONNECTING
+        // Stay in CONNECTING until every active wheel is up: one wheel cannot drive
+        // the chair, and arming on it only drops straight back here.
+        memset(_wheelRetries, 0, sizeof(_wheelRetries));
+        _failedRounds++;
+        if (bleAnyConnected() && (_failedRounds % 2) != 0) {
+            LOG_WARN(TAG_SUPERVISOR, "One wheel still missing - trying again");
+            return;
         }
-
-        // Not a partial reconnect - accept whatever we got
-        if (bleAnyConnected()) {
-            LOG_INFO(TAG_SUPERVISOR, "Connected successfully (partial)");
-            memset(_wheelRetries, 0, sizeof(_wheelRetries));
-            _lastLeftConnected = bleIsConnected(WHEEL_LEFT);
-            _lastRightConnected = bleIsConnected(WHEEL_RIGHT);
-            transitionTo(SUPERVISOR_PAIRED);
-            _lastLinkTimeMs = millis();
-        }
-        else {
-            LOG_ERROR(TAG_SUPERVISOR, "All per-wheel retry budgets exhausted - resetting BLE stack");
-            memset(_wheelRetries, 0, sizeof(_wheelRetries));
-            bleFullReset();
-            transitionTo(SUPERVISOR_DISCONNECTED);
-        }
+        // Field logs: a wheel that refused 40 retries came back after a reboot.
+        // Resetting the stack is the closest thing short of that.
+        LOG_ERROR(TAG_SUPERVISOR, "Wheel(s) missing after %u rounds - resetting BLE stack", _failedRounds);
+        bleDisconnect();
+        bleFullReset();
+        _reconnectNotBeforeMs = millis() + 500;
         return;
     }
 
@@ -544,15 +532,13 @@ void Supervisor::handleConnecting() {
         }
     }
     if (!anyPending) {
-        // All budgets gone but we arrived here without a done signal - clean up
-        bool anyConnected = bleAnyConnected();
         memset(_wheelRetries, 0, sizeof(_wheelRetries));
-        if (anyConnected) {
+        if (bleAllConnected()) {
+            _failedRounds = 0;
+            _lastLeftConnected = bleIsConnected(WHEEL_LEFT);
+            _lastRightConnected = bleIsConnected(WHEEL_RIGHT);
             transitionTo(SUPERVISOR_PAIRED);
             _lastLinkTimeMs = millis();
-        }
-        else {
-            transitionTo(SUPERVISOR_DISCONNECTED);
         }
         return;
     }
@@ -579,7 +565,6 @@ void Supervisor::handleConnecting() {
 
 void Supervisor::_triggerPartialReconnect() {
     memset(_wheelRetries, 0, sizeof(_wheelRetries));
-    _partialReconnect = true;
     _connectAttemptMs = 0;  // reconnect immediately, no rate-limit delay
     transitionTo(SUPERVISOR_CONNECTING);
 }

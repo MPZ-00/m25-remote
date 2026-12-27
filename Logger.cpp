@@ -108,9 +108,9 @@ void Logger::log(LogLevel level, uint32_t tag, const char* file, int line, const
 
     // Output: compact by default, optionally include source location.
 #if LOG_FORMAT_DETAILED
-    Serial.printf("[%s][%s][%s:%d] %s\n", levelString(level), tagString(tag), filename(file), line, msgBuf);
+    Serial.printf("[%6lu][%s][%s][%s:%d] %s\n", (unsigned long)millis(), levelString(level), tagString(tag), filename(file), line, msgBuf);
 #else
-    Serial.printf("[%s][%s] %s\n", levelString(level), tagString(tag), msgBuf);
+    Serial.printf("[%6lu][%s][%s] %s\n", (unsigned long)millis(), levelString(level), tagString(tag), msgBuf);
 #endif
 }
 
@@ -125,9 +125,9 @@ void Logger::logForced(LogLevel level, uint32_t tag, const char* file, int line,
     if (_sink && level <= _sinkLevel) _sink(level, tag, msgBuf);
 
 #if LOG_FORMAT_DETAILED
-    Serial.printf("[%s][%s][%s:%d] %s\n", levelString(level), tagString(tag), filename(file), line, msgBuf);
+    Serial.printf("[%6lu][%s][%s][%s:%d] %s\n", (unsigned long)millis(), levelString(level), tagString(tag), filename(file), line, msgBuf);
 #else
-    Serial.printf("[%s][%s] %s\n", levelString(level), tagString(tag), msgBuf);
+    Serial.printf("[%6lu][%s][%s] %s\n", (unsigned long)millis(), levelString(level), tagString(tag), msgBuf);
 #endif
 }
 

@@ -204,8 +204,7 @@ private:
     uint32_t _driveEntryMs;         // millis() when DRIVING state was entered (stale-notify watchdog anchor)
     uint32_t _reconnectNotBeforeMs; // earliest millis() to spawn first connect task (post-stop settle)
     uint32_t _reconnectReqCooldownUntilMs; // debounce window for manual reconnect requests
-    // Single-wheel reconnect tracking
-    bool _partialReconnect;         // true = entered CONNECTING to recover a dropped wheel
+    uint8_t _failedRounds;          // used-up retry budgets since all wheels were last connected
     
     // ---------------------------------------------------------------------------
     // Connection Management
@@ -250,10 +249,8 @@ private:
     void handleDriving();
     void handleFailsafe();
     void handleStopRequest();
-    // Initiate a partial reconnect (dropped wheel while operating).
-    // Resets per-wheel retry counters, sets _partialReconnect, and transitions
-    // to CONNECTING.  CONNECTING will escalate to a full reconnect if the
-    // dropped wheel cannot be recovered within its retry budget.
+    // A wheel dropped: reconnect only that one. handleConnecting() escalates to a
+    // Bluetooth stack reset if it stays away.
     void _triggerPartialReconnect();
     
     // ---------------------------------------------------------------------------

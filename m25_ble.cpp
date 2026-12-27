@@ -22,6 +22,8 @@
 #endif
 #include <esp_bt.h>
 #include <esp_bt_main.h>
+#include <esp_gap_ble_api.h>
+#include <esp_gattc_api.h>
 #include "Logger.h"
 
  // ---------------------------------------------------------------------------
@@ -165,6 +167,7 @@ void bleRecordDump() {
 // ---------------------------------------------------------------------------
 #if M25_TRANSPORT_BLE
 static M25DisconnectCallback _callbacks[WHEEL_COUNT];
+static BLEClient* _newestClient = nullptr;  // BLEDevice::deinit() deletes this one itself
 #endif
 
 #if M25_TRANSPORT_RFCOMM
@@ -261,43 +264,78 @@ bool _isAck(uint8_t paramId) {
     return paramId == M25_PARAM_ACK;
 }
 
-// Translate BLE/GATT error codes to strings.
-// esp_err_to_name() does not cover GATT status codes (esp_gatt_status_t),
-// so the library logs them as "Unknown ESP_ERR error". This covers the codes
-// we actually encounter.
-static const char* _bleErrStr(int rc) {
-    switch (rc) {
-    case  0:     return "ESP_OK";
-    case -1:     return "ESP_FAIL (stack internal error)";
-    case 0x101:  return "ESP_ERR_NO_MEM";
-    case 0x102:  return "ESP_ERR_INVALID_ARG";
-    case 0x103:  return "ESP_ERR_INVALID_STATE (259) - write during teardown";
-    case 0x104:  return "ESP_ERR_INVALID_SIZE";
-    case 0x105:  return "ESP_ERR_NOT_FOUND";
-    case 0x106:  return "ESP_ERR_NOT_SUPPORTED";
-    case 0x107:  return "ESP_ERR_TIMEOUT";
-        // esp_gatt_status_t (NOT in esp_err_to_name - logged as "Unknown ESP_ERR")
-    case 0x01:   return "ESP_GATT_INVALID_HANDLE";
-    case 0x02:   return "ESP_GATT_READ_NOT_PERMIT";
-    case 0x03:   return "ESP_GATT_WRITE_NOT_PERMIT";
-    case 0x06:   return "ESP_GATT_INVALID_PDU";
-    case 0x08:   return "ESP_GATT_INSUF_AUTHORIZATION";
-    case 0x0A:   return "ESP_GATT_INVALID_OFFSET";
-    case 0x0D:   return "ESP_GATT_INVALID_ATTR_LEN";
-    case 0x13:   return "ESP_GATT_UNKNOWN (19) - no descriptors (benign on first connect)";
-    case 0x85:   return "ESP_GATT_ERROR - not advertising or BLE controller busy";
-    case 0x8D:   return "ESP_GATT_BUSY";
-    case 0x8E:   return "ESP_GATT_ERROR (generic)";
-    case 0x8F:   return "ESP_GATT_CMD_STARTED";
-    case 0x96:   return "ESP_GATT_AUTH_FAIL";
-    case 0xFF:   return "scan timeout - wheel off, out of range, or not advertising";
-    default: {
-        static char buf[24];
-        snprintf(buf, sizeof(buf), "0x%X (%d)", rc, rc);
-        return buf;
-    }
+#if M25_TRANSPORT_BLE
+// What the stack reported about a wheel's link. BLEClient drops these values.
+struct LinkDiag {
+    uint8_t  bda[6];
+    volatile int      openStatus;  // esp_gatt_status_t, -1 = none seen
+    volatile int      reason;      // HCI disconnect reason, -1 = none seen
+    volatile uint16_t interval;    // 1.25 ms units
+    volatile uint32_t upSinceMs;   // 0 = link down
+};
+static LinkDiag _linkDiag[WHEEL_COUNT];
+
+static const char* _linkReasonStr(int reason) {
+    switch (reason) {
+    case 0x08:  return "wheel stopped answering (switched off, out of range or interference)";
+    case 0x13:  return "wheel closed the connection";
+    case 0x14:  return "wheel closed the connection (low resources)";
+    case 0x15:  return "wheel is switching off";
+    case 0x16:  return "closed by this remote";
+    case 0x22:  return "wheel did not answer in time";
+    case 0x3B:  return "wheel rejected the link timing";
+    case 0x3D:  return "link encryption failed";
+    case 0x3E:  return "wheel was heard but did not complete the connection (weak signal, interference or wheel busy)";
+    case 0x100: return "connection attempt cancelled";
+    default:    return nullptr;
     }
 }
+
+static const char* _connectFailStr(const LinkDiag& d, uint32_t elapsedMs) {
+    const char* known = _linkReasonStr(d.reason);
+    if (known) return known;
+    if (elapsedMs >= BLE_CONNECT_ABSENT_MS)
+        return "wheel not found (off, asleep, out of range or connected to another device)";
+    if (elapsedMs < 200)
+        return "refused by the Bluetooth stack of this remote, wheel was not asked";
+    return "attempt failed without a reason from the stack";
+}
+
+// Runs on the BT task, after BLEClient handled the same event. DISCONNECT is
+// delivered once per registered client, hence the upSinceMs guard.
+static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble_gattc_cb_param_t* p) {
+    const uint8_t* bda;
+    switch (event) {
+    case ESP_GATTC_CONNECT_EVT:    bda = p->connect.remote_bda;    break;
+    case ESP_GATTC_OPEN_EVT:       bda = p->open.remote_bda;       break;
+    case ESP_GATTC_DISCONNECT_EVT: bda = p->disconnect.remote_bda; break;
+    default: return;
+    }
+    for (int i = 0; i < WHEEL_COUNT; i++) {
+        LinkDiag& d = _linkDiag[i];
+        if (memcmp(d.bda, bda, 6) != 0) continue;
+        if (event == ESP_GATTC_CONNECT_EVT) {
+            d.interval = p->connect.conn_params.interval;
+        }
+        else if (event == ESP_GATTC_OPEN_EVT) {
+            d.openStatus = p->open.status;
+            if (p->open.status == ESP_GATT_OK) d.upSinceMs = millis() | 1;
+        }
+        else {
+            d.reason = p->disconnect.reason;
+            if (d.upSinceMs == 0) continue;
+            const uint32_t upMs = millis() - d.upSinceMs;
+            d.upSinceMs = 0;
+            const char* why = _linkReasonStr(d.reason);
+            Logger::instance().logForced(LogLevel::WARN, TAG_BLE, __FILE__, __LINE__,
+                "%s wheel: link lost after %lu.%lu s: %s [reason 0x%02X]",
+                i == WHEEL_LEFT ? "Left" : "Right",
+                (unsigned long)(upMs / 1000), (unsigned long)(upMs % 1000 / 100),
+                why ? why : "unknown reason", (unsigned)d.reason);
+        }
+    }
+}
+#endif
 
 static const char* _btControllerStatusStr(esp_bt_controller_status_t status) {
     switch (status) {
@@ -1488,11 +1526,7 @@ void M25DisconnectCallback::onDisconnect(BLEClient*) {
     _wheels[wheelIdx].lastTxFailMs = 0;
 
     if (locked) xSemaphoreGive(_bleTxMutex);
-
-    // Only print message for active wheels (respect WHEEL_MODE)
-    if (_wheelActive(wheelIdx)) {
-        LOG_WARN(TAG_BLE, "%s wheel disconnected", _wheels[wheelIdx].name);
-    }
+    // _gattcDiagHandler logs the loss, it knows the reason
 }
 #endif
 
@@ -1617,6 +1651,7 @@ bool _connectWheel(int idx) {
 
     if (w.client == nullptr) {
         w.client = BLEDevice::createClient();
+        _newestClient = w.client;
         if (w.client == nullptr) {
             LOG_ERROR(TAG_BLE, "%s wheel: Failed to create BLE client", wheelName);
             w.consecutiveFails++;
@@ -1642,21 +1677,39 @@ bool _connectWheel(int idx) {
         _bluedroidStatusStr(bdStatus),
         (int)bdStatus,
         w.consecutiveFails);
-    if (!w.client->connect(BLEAddress(w.mac))) {
-        // The BLE library logged "status=N Unknown ESP_ERR error" on the line above.
-        // esp_err_to_name() does not cover esp_gatt_status_t, so every GATT code
-        // appears as "Unknown ESP_ERR error".  The two codes seen when no device is
-        // present are decoded below so you can match them to that log line.
-        LOG_ERROR(TAG_BLE, "%s wheel: GATT connect failed attempt %u/%u (ctl=%s, bd=%s)",
-            wheelName,
-            (unsigned)(w.consecutiveFails + 1), (unsigned)BLE_MAX_RECONNECT_FAILS,
-            _btControllerStatusStr(ctlStatus),
-            _bluedroidStatusStr(bdStatus));
-        LOG_ERROR(TAG_BLE, "  status 133/0x85 = %s", _bleErrStr(0x85));
-        LOG_ERROR(TAG_BLE, "  status 255/0xFF = %s", _bleErrStr(0xFF));
+    BLEAddress addr(w.mac);
+    LinkDiag& diag = _linkDiag[idx];
+    memcpy(diag.bda, addr.getNative(), sizeof(diag.bda));
+    diag.openStatus = -1;
+    diag.reason = -1;
+    diag.interval = 0;
+    diag.upSinceMs = 0;
+
+    esp_bd_addr_t bda;
+    memcpy(bda, diag.bda, sizeof(bda));
+    esp_err_t prc = esp_ble_gap_set_prefer_conn_params(bda,
+        BLE_CONN_INTERVAL_MIN, BLE_CONN_INTERVAL_MAX, 0, BLE_CONN_TIMEOUT);
+    if (prc != ESP_OK) {
+        LOG_DEBUG(TAG_BLE, "%s wheel: link timing request not accepted (%s)", wheelName, esp_err_to_name(prc));
+    }
+
+    const uint32_t connectStartMs = millis();
+    if (!w.client->connect(addr)) {
+        const uint32_t elapsed = millis() - connectStartMs;
+        char codes[40] = "no status";
+        if (diag.openStatus >= 0 && diag.reason >= 0)
+            snprintf(codes, sizeof(codes), "status %d, reason 0x%02X", diag.openStatus, (unsigned)diag.reason);
+        else if (diag.openStatus >= 0) snprintf(codes, sizeof(codes), "status %d", diag.openStatus);
+        else if (diag.reason >= 0)     snprintf(codes, sizeof(codes), "reason 0x%02X", (unsigned)diag.reason);
+        // Forced: this line replaces the library's "status=133 Unknown ESP_ERR"
+        Logger::instance().logForced(LogLevel::ERROR, TAG_BLE, __FILE__, __LINE__,
+            "%s wheel: connect failed after %lu.%lu s: %s [%s]", wheelName,
+            (unsigned long)(elapsed / 1000), (unsigned long)(elapsed % 1000 / 100),
+            _connectFailStr(diag, elapsed), codes);
         w.consecutiveFails++;
         return false;
     }
+    const uint32_t linkMs = millis() - connectStartMs;
 
     // Probe known service+characteristic profiles in order.
     // tx = notify characteristic, rx = write characteristic.
@@ -1770,17 +1823,13 @@ bool _connectWheel(int idx) {
     }
 
     if (w.txChar && w.txChar->canNotify()) {
-        // ESP32 BLE stack needs time after getCharacteristic() before descriptor retrieval
-        uint32_t preNotifyDelay = (idx > 0) ? 800 : 500;
-        delay(preNotifyDelay);
-
-        LOG_DEBUG(TAG_BLE, "%s wheel: registering notifications (pass 1)...", wheelName);
         w.txChar->registerForNotify(_notifyCallback);
-        LOG_DEBUG(TAG_BLE, "%s wheel: waiting %d ms for stability...",
-            wheelName, BLE_NOTIFY_RETRY_DELAY_MS);
-        delay(BLE_NOTIFY_RETRY_DELAY_MS);
-        LOG_DEBUG(TAG_BLE, "%s wheel: registering notifications (pass 2)...", wheelName);
-        w.txChar->registerForNotify(_notifyCallback);
+        // Descriptors come from the finished discovery, so waiting only helps if 0x2902 is missing
+        if (w.txChar->getDescriptor(BLEUUID((uint16_t)0x2902)) == nullptr) {
+            LOG_WARN(TAG_BLE, "%s wheel: no notify descriptor, registering again", wheelName);
+            delay(BLE_NOTIFY_RETRY_DELAY_MS);
+            w.txChar->registerForNotify(_notifyCallback);
+        }
         LOG_INFO(TAG_BLE, "%s wheel: Notifications enabled", wheelName);
     }
     w.receivedFirstAck = false;  // Reset ACK flag
@@ -1823,12 +1872,18 @@ bool _connectWheel(int idx) {
     auto _readRemoteBitLatched = [&](uint8_t* observedMode) {
         // Prompt the wheel in case it responds to explicit read queries.
         // If it doesn't, the arm write echoes already updated driveModeReadbackBits.
+        const uint32_t promptMs = millis();
         bool sent = _sendCommand(idx, M25_SRV_APP_MGMT, M25_PARAM_READ_DRIVE_MODE, nullptr, 0);
         if (!sent) {
             LOG_WARN(TAG_BLE, "%s wheel: READ_DRIVE_MODE prompt failed", wheelName);
         }
 
-        _delayWithUiTicks(readbackRetryDelayMs);
+        // Leave early only on a reply newer than the prompt that confirms REMOTE
+        while (millis() - promptMs < readbackRetryDelayMs) {
+            if (w.driveModeReadbackValid && (int32_t)(w.driveModeReadbackMs - promptMs) > 0 &&
+                (w.driveModeReadbackBits & M25_DRIVE_MODE_REMOTE)) break;
+            _delayWithUiTicks(5);
+        }
 
         if (observedMode && w.driveModeReadbackValid) {
             *observedMode = w.driveModeReadbackBits;
@@ -1978,7 +2033,15 @@ bool _connectWheel(int idx) {
     w.protocolReady = true;
     w.lastNotifyMs = millis();  // seed timer; watchdog won't trip before first real notify arrives
     w.consecutiveFails = 0;
+#if M25_TRANSPORT_BLE
+    const uint32_t totalMs = millis() - connectStartMs;
+    Logger::instance().logForced(LogLevel::INFO, TAG_BLE, __FILE__, __LINE__,
+        "%s wheel ready in %lu ms (link %lu, setup %lu, interval %u.%02u ms)", wheelName,
+        (unsigned long)totalMs, (unsigned long)linkMs, (unsigned long)(totalMs - linkMs),
+        (unsigned)(_linkDiag[idx].interval * 5 / 4), (unsigned)(_linkDiag[idx].interval * 125 % 100));
+#else
     LOG_INFO(TAG_BLE, "%s wheel ready", wheelName);
+#endif
     return true;
 }
 
@@ -2027,6 +2090,7 @@ void bleInit(const char* deviceName) {
         }
     }
 #if M25_TRANSPORT_BLE
+    BLEDevice::setCustomGattcHandler(_gattcDiagHandler);
     BLEDevice::init(deviceName);
     LOG_INFO(TAG_BLE, "Device initialized");
 #endif
@@ -2124,14 +2188,7 @@ void bleInit(const char* deviceName) {
 #endif
     LOG_INFO(TAG_BLE, "Wheel mode: %s", bleWheelModeName(_wheelMode));
 
-    // Allow the ESP32 BLE GATT client stack to fully initialize before any
-    // connection attempt.  BLEDevice::init() triggers the BT controller and
-    // host stack asynchronously; 100 ms is not enough - on cold boot the first
-    // retrieveDescriptors() call fails with ESP_GATT_UNKNOWN, the notification
-    // callback is never registered, and SYSTEM_MODE validation times out.
-    // BLE_STACK_INIT_DELAY_MS (700 ms) gives the stack time to stabilize.
-    // RNG entropy also improves over this window, so the existing RNG test
-    // below still runs afterwards.
+    // init() returns with the host stack enabled; this only covers late callbacks
     delay(BLE_STACK_INIT_DELAY_MS);
 
     // Test RNG is working by generating test values
@@ -2206,6 +2263,12 @@ void bleFullReset() {
 #if M25_TRANSPORT_BLE
     // true would release controller memory, after which the stack can never init again until reboot
     BLEDevice::deinit(false);
+    for (int i = 0; i < WHEEL_COUNT; i++) {
+        if (_wheels[i].client != _newestClient) delete _wheels[i].client;
+        _wheels[i].client = nullptr;
+        _linkDiag[i].upSinceMs = 0;
+    }
+    _newestClient = nullptr;
 #endif
 #if M25_TRANSPORT_RFCOMM
     esp_spp_deinit();

@@ -87,7 +87,7 @@ void testSupervisorConfig() {
     ASSERT_EQ(500, config.inputTimeoutMs, "Default input timeout should be 500ms");
     ASSERT_EQ(2000, config.linkTimeoutMs, "Default link timeout should be 2000ms");
     ASSERT_EQ(1000, config.heartbeatIntervalMs, "Default heartbeat interval should be 1000ms");
-    ASSERT_EQ(2000, config.reconnectDelayMs, "Default reconnect delay should be 2000ms");
+    ASSERT_EQ(1000, config.reconnectDelayMs, "Default reconnect delay should be 1000ms");
     ASSERT_EQ(5, config.maxReconnectAttempts, "Default max reconnect attempts should be 5");
 }
 

@@ -138,13 +138,20 @@ static const uint8_t M25_ASSIST_LEVEL_MAP[ASSIST_COUNT] = { 0, 1, 2 };
 // Stop auto-reconnect after this many consecutive failures per wheel
 #define BLE_MAX_RECONNECT_FAILS   5
 // Delay between connecting wheels (dual-wheel mode, allows BLE stack to settle)
-#define BLE_INTER_WHEEL_DELAY_MS  2500
+#define BLE_INTER_WHEEL_DELAY_MS  150
 // Post-GATT delay before sending commands
-#define BLE_POST_GATT_DELAY_MS    300
+#define BLE_POST_GATT_DELAY_MS    50
 // Cold-boot BLE stack init delay (GATT client async init after BLEDevice::init)
-#define BLE_STACK_INIT_DELAY_MS   1000
+#define BLE_STACK_INIT_DELAY_MS   100
 // Retry delay for registerForNotify (descriptor retrieval stabilization)
 #define BLE_NOTIFY_RETRY_DELAY_MS 700
+// Preferred link timing. Every handshake write waits for a reply, so the interval
+// sets the pace. Units: 1.25 ms (interval), 10 ms (supervision timeout).
+#define BLE_CONN_INTERVAL_MIN     12     // 15 ms
+#define BLE_CONN_INTERVAL_MAX     24     // 30 ms
+#define BLE_CONN_TIMEOUT          600    // 6 s
+// The stack gives up on a silent wheel after 30 s
+#define BLE_CONNECT_ABSENT_MS     25000
 // GATT service discovery can lag after link-level connect on some wheels.
 #define BLE_SERVICE_DISCOVERY_RETRIES 4
 #define BLE_SERVICE_DISCOVERY_DELAY_MS 650

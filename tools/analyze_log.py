@@ -20,6 +20,7 @@ STATUS = {
     255: "link dropped while still connecting",
 }
 GROUP_GAP_S = 5.0
+LINK_EVENT = re.compile(r"\b(Left|Right) wheel(: connect failed after|: link lost after| ready in)")
 FAST_FAIL_S = 5.0  # an absent wheel only fails after about 30 s
 
 TIMED = re.compile(r"^\[\s*(\d+)\]\[([EWIDV])\]\[([^\]]+)\]\s*(.*)")
@@ -102,7 +103,7 @@ def decode(backtrace, elf):
 
 def report_boot(n, lines, elf, max_messages):
     fails, fail_kinds, connects, other = {}, {}, [], Counter()
-    order, crash, findings = [], [], []
+    order, crash, findings, events = [], [], [], []
     for l in lines:
         m = TIMED.match(l)
         t = int(m.group(1)) / 1000 if m else None
@@ -121,7 +122,14 @@ def report_boot(n, lines, elf, max_messages):
         if l.startswith(("assert failed", "Guru Meditation", "Backtrace:")):
             crash.append(l)
             continue
-        body = mask(m.group(4) if m else l)
+        body = mask(f"[{m.group(2)}][{m.group(3)}] {m.group(4)}" if m else l)
+        if LINK_EVENT.search(body):
+            shape = VARIABLE.sub("#", body)
+            if events and events[-1][1] == shape:
+                events[-1][3] += 1
+            else:
+                events.append([t, shape, body, 1])
+            continue
         shape = VARIABLE.sub("#", body)  # same message with other numbers counts as a repeat
         if shape not in other:
             order.append((shape, body))
@@ -130,6 +138,9 @@ def report_boot(n, lines, elf, max_messages):
     print(f"\n=== Boot {n} ===")
     for t in connects:
         print(f"  {t:7.1f}s  wheel link up (descriptor warning, harmless)")
+    for t, _, body, count in events:
+        stamp = f"{t:7.1f}s" if t is not None else " " * 8
+        print(f"  {stamp}  {body}" + (f"  ({count}x in a row)" if count > 1 else ""))
     for mac, times in fails.items():
         kinds = ", ".join(f"{c}x {k} ({STATUS.get(k, 'unknown')})" for k, c in fail_kinds[mac].most_common())
         print(f"  wheel ..{mac}: {len(times)} failed connects, {times[0]:.1f}s to {times[-1]:.1f}s")

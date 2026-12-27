@@ -206,7 +206,7 @@ struct SupervisorConfig {
     uint32_t armIdleTimeoutMs;       // Max time idle in ARMED before graceful disarm to PAIRED (default: 60000ms)
     uint32_t linkTimeoutMs;          // Max time without successful command before failsafe (default: 2000ms)
     uint32_t heartbeatIntervalMs;    // Send heartbeat every N milliseconds (default: 1000ms)
-    uint32_t reconnectDelayMs;       // Delay between reconnection attempts (default: 2000ms)
+    uint32_t reconnectDelayMs;       // Delay between reconnection attempts (default: 1000ms)
     uint8_t  maxReconnectAttempts;   // Max reconnection attempts before giving up (default: 5)
     uint32_t telemetryPollIntervalMs;// How often to poll battery/firmware/odometer (default: 10000ms)
     uint8_t  lowBatteryThreshold;    // Battery % below which low-battery limiting applies (default: 20)
@@ -220,7 +220,7 @@ struct SupervisorConfig {
         , armIdleTimeoutMs(60000)      // 60 seconds idle before auto-disarm
         , linkTimeoutMs(2000)          // 2 seconds
         , heartbeatIntervalMs(1000)    // 1 second
-        , reconnectDelayMs(2000)       // 2 seconds
+        , reconnectDelayMs(1000)       // 1 second
         , maxReconnectAttempts(5)      // 5 attempts
         , telemetryPollIntervalMs(10000)
         , lowBatteryThreshold(20)

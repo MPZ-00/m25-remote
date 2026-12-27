@@ -56,6 +56,10 @@ public:
     bool shouldLog(LogLevel level, uint32_t tag) const {
         return (level <= _level) && ((_tagMask & tag) != 0);
     }
+    // True if any output (serial or sink) takes this message
+    bool wants(LogLevel level, uint32_t tag) const {
+        return shouldLog(level, tag) || (_sink && level <= _sinkLevel);
+    }
     void setTagEnabled(uint32_t tag, bool enabled, bool persist = true);
 
     // Core log - use the macros below instead of calling this directly
@@ -95,11 +99,11 @@ private:
 
 #if LOGGING_ENABLED
 #define LOG_SHOULD_LOG(level, tag) (Logger::instance().shouldLog((level), (tag)))
-#define LOG_ERROR(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.shouldLog(LogLevel::ERROR, (tag))) _logger.log(LogLevel::ERROR, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
-#define LOG_WARN(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.shouldLog(LogLevel::WARN, (tag))) _logger.log(LogLevel::WARN, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
-#define LOG_INFO(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.shouldLog(LogLevel::INFO, (tag))) _logger.log(LogLevel::INFO, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
-#define LOG_DEBUG(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.shouldLog(LogLevel::DEBUG, (tag))) _logger.log(LogLevel::DEBUG, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
-#define LOG_VERBOSE(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.shouldLog(LogLevel::VERBOSE, (tag))) _logger.log(LogLevel::VERBOSE, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
+#define LOG_ERROR(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.wants(LogLevel::ERROR, (tag))) _logger.log(LogLevel::ERROR, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
+#define LOG_WARN(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.wants(LogLevel::WARN, (tag))) _logger.log(LogLevel::WARN, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
+#define LOG_INFO(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.wants(LogLevel::INFO, (tag))) _logger.log(LogLevel::INFO, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
+#define LOG_DEBUG(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.wants(LogLevel::DEBUG, (tag))) _logger.log(LogLevel::DEBUG, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
+#define LOG_VERBOSE(tag, fmt, ...) do { Logger& _logger = Logger::instance(); if (_logger.wants(LogLevel::VERBOSE, (tag))) _logger.log(LogLevel::VERBOSE, (tag), __FILE__, __LINE__, (fmt), ##__VA_ARGS__); } while (0)
 #define LOG_FATAL(tag, fmt, ...) do { Logger::instance().logForced(LogLevel::ERROR, (tag), __FILE__, __LINE__, "FATAL: " fmt, ##__VA_ARGS__); } while (0)
 #else
 
