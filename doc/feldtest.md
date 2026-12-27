@@ -1,8 +1,6 @@
 # Feldtest: Anleitung für Tester
 Alles hier wird im Serial Monitor eingegeben: **115200 Baud, Zeilenende "LF" oder "CRLF"**. Mit "Kein Zeilenende" oder nur "CR" reagiert die Fernbedienung auf keinen Befehl.
 
-**Sicherheit:** Stuhl aufbocken, die Räder müssen frei drehen. Es sitzt niemand drin. Der Not-Halt-Taster bleibt in Reichweite.
-
 ## Was bedeuten LEDs und Pieptöne?
 **Blaue LED (Verbindung)**
 
@@ -52,9 +50,17 @@ Das kann über eine Minute dauern. Alles bis `----- end -----` in eine Textdatei
 ## Schritt 2: Firmware aktualisieren
 Solange das Links/Rechts-Kabel des Joysticks (GPIO 33) kein Signal liefert, diesen Stand verwenden. Er fährt nur vor und zurück, **Lenken ist darin abgeschaltet**.
 
-```
+```bash
 git fetch
 git switch temp/fwd-bwd-only
+git pull
+pio run -t upload
+```
+
+Sonst
+```bash
+git fetch
+git switch main
 git pull
 pio run -t upload
 ```
