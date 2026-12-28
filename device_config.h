@@ -292,22 +292,11 @@ enum SystemState : uint8_t {
 
 // ---------------------------------------------------------------------------
 // Deadman switch
-// Without NO_DEADMAN_HARDWARE the firmware expects a dedicated hold-to-drive
-// button wired to the deadman input.  Define NO_DEADMAN_HARDWARE to tie the
-// deadman permanently high - in that case the joystick leaving the deadzone
-// is the only trigger required to start driving (no separate button needed).
-//
-// SAFETY: with NO_DEADMAN_HARDWARE a stuck joystick (hardware fault, vibration,
-// ADC noise) will command the wheelchair to drive without user intent.
-// Remove this define as soon as a physical deadman button is wired.
-//
-// Note: the mapper deadzone and the supervisor input watchdog still provide
-// layered safety - releasing the joystick to centre stops the wheels immediately.
+// This remote has none by design: moving the stick out of the deadzone drives.
+// A stick that is pushed by accident or stuck therefore drives too, and no
+// timeout ends that, because the idle disarm only counts while it is centered.
+// Do not undefine this without wiring and reading a real hold-to-drive input.
 // ---------------------------------------------------------------------------
-#define NO_DEADMAN_HARDWARE   // TODO: remove when deadman button is wired
-
-#ifdef NO_DEADMAN_HARDWARE
-#warning "NO_DEADMAN_HARDWARE is enabled: the deadman interlock is bypassed (joystick-only drive). Remove before use on a real chair."
-#endif
+#define NO_DEADMAN_HARDWARE
 
 #endif // DEVICE_CONFIG_H
