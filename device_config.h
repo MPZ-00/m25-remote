@@ -95,7 +95,7 @@
 //            VCC -> 3.3 V,  GND -> GND
 //            VRx and VRy output 0-3.3 V (no voltage divider needed at 3.3 V)
 #define JOYSTICK_X_PIN  32   // ADC1_CH4  - joystick X-axis (left/right)
-#define JOYSTICK_Y_PIN  33   // ADC1_CH5  - joystick Y-axis (forward/backward)
+#define JOYSTICK_Y_PIN  35   // ADC1_CH7  - joystick Y-axis (forward/backward)
 
 // Battery voltage divider: 100k (high side) + 100k (low side) -> GPIO 36
 // Scales LiPo 3.0-4.2 V to 1.5-2.1 V (well within 3.3 V ADC range)

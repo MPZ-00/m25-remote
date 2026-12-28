@@ -7,7 +7,7 @@ Replaces the €595 ECS remote. Runs standalone — no phone or PC required duri
 ## Hardware
 
 ESP32-WROOM-32 with:
-- Analog joystick (KY-023 or similar) on GPIO 32 (X) / 33 (Y) — ADC1 only, ADC2 blocked by BLE
+- Analog joystick (KY-023 or similar) on GPIO 32 (X) / 35 (Y) — ADC1 only, ADC2 blocked by BLE
 - E-stop button GPIO 14, hill-hold GPIO 25, assist GPIO 26, power GPIO 13
 - Status LEDs GPIO 16/17/18/19/27, buzzer GPIO 23
 
