@@ -1,17 +1,17 @@
 # Graph Report - m25-remote  (2026-12-28)
 
 ## Corpus Check
-- 97 files · ~244,999 words
+- 97 files · ~245,087 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 80 file(s) not represented in the graph (top: .step 32, .stl 21, .ino 9)
 
 ## Summary
-- 3722 nodes · 6531 edges · 217 communities (131 shown, 86 thin omitted)
+- 3723 nodes · 6537 edges · 222 communities (135 shown, 87 thin omitted)
 - Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 814 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `84be7da8`
+- Built from commit: `6ab5b34d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -51,6 +51,7 @@
 - transport_ble.h
 - BLE Client Disconnect Callbacks
 - RFCOMM Env Loader Script
+- supervisor.cpp
 - Log Tag Info Struct
 - gh
 - Legacy System State Bridge
@@ -69,14 +70,13 @@
 - Vehicle State Concept
 - ui
 - README Hardware Description
-- _connectWheel
 - Logger
 - Roadmap Enclosure Phase
 - led.h
 - .pollTelemetry
 - DriveFeelPreset
 - ii
-- .transitionTo
+- Remote control redesign — no-deadman, 3-button, integrated-LED version
 - enclosure.py
 - _m25Encrypt
 - _BleRxPacket
@@ -107,7 +107,7 @@
 - JOYSTICK_SETUP.md guide
 - sidebox.py
 - ts
-- .getAttribute
+- lh
 - kr
 - e
 - cr
@@ -129,7 +129,7 @@
 - lr
 - bd
 - bi
-- bleIsConnected
+- bleAnyConnected
 - hm
 - vl
 - buzzer.h
@@ -143,7 +143,7 @@
 - ic
 - tr
 - led_control.h
-- .clone
+- _h
 - ta
 - bt
 - .parse
@@ -152,7 +152,7 @@
 - PinMap
 - ESP32 Arduino Tests
 - rbox
-- arduino
+- .copy
 - Kn
 - ld
 - bl
@@ -163,16 +163,16 @@
 - es
 - fp
 - build.py
-- zl
+- .constructor
 - ec
 - mu
 - pm
-- rp
-- Benefits
+- ml
+- buzzer.h
 - generate_tests.py
 - device_config.h
 - supervisor.h/.cpp
-- qu
+- .transitionTo
 - wh
 - _MotorCmd
 - wi
@@ -182,17 +182,19 @@
 - onTouchMove
 - ap
 - .toJSON
-- .constructor
-- jc
+- .raycast
+- Hn
 - tu
 - od
 - jn
-- _gapDiagHandler
+- .checkWatchdogs
 - _s
+- em
 - .constructor
 - nm
-- .copy
+- _pmDetectPress
 - OrbitControls
+- profiles.h
 - lm
 - .raycast
 - up
@@ -201,23 +203,28 @@
 - m25_wheel_rfcomm/load_env.py
 - tests/README.md
 - xs
+- fu
 - Architecture
 - OrbitControls.js
 - getSecondPointerPosition
 - .parse
 - hp
 - im
+- bleSendMotorCommand
 - Usage Examples
 - Three Usage Patterns
 - dh
+- _BleRxCB
+- _d
 - qh
 - m25_ble.h/.cpp
 - ai
-- xm
+- jh
 - PinFnInfo
+- wp
 - bc
 - Enclosure preview site
-- $l
+- .getHex
 - dp
 - qp
 
@@ -234,8 +241,6 @@
 10. `ii()` - 40 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `ROADMAP 2.6: persist joystick full-range calibration to NVS (marked pending)` --references--> `nvsSaveJsRange()`  [AMBIGUOUS]
-  ROADMAP.md → nvs_config.h
 - `wifi_joystick README` --references--> `fake_wheel README`  [AMBIGUOUS]
   archive/wifi_joystick/README.md → fake_wheel/README.md
 - `Print settings (X1C, PETG)` --references--> `module_btn1()`  [INFERRED]
@@ -243,6 +248,8 @@
 - `Parts` --references--> `module_top_smc30()`  [INFERRED]
   enclosure/README.md → enclosure/enclosure.py
 - `Print settings (X1C, PETG)` --references--> `module_top_smc30()`  [INFERRED]
+  enclosure/README.md → enclosure/enclosure.py
+- `Print settings (X1C, PETG)` --references--> `module_bottom()`  [INFERRED]
   enclosure/README.md → enclosure/enclosure.py
 
 ## Import Cycles
@@ -257,15 +264,15 @@
 - **Supervisor State Machine** — claude_supervisorstate, claude_systemstate, claude_onsupervisorstatechange [EXTRACTED 1.00]
 - **M25 Remote Control Protocol Command Mapping** — doc_m25_protocol, doc_remote_control_design, doc_esp32_remote_design_spec [INFERRED 0.80]
 
-## Communities (217 total, 86 thin omitted)
+## Communities (222 total, 87 thin omitted)
 
 ### Community 0 - "m25_ble.cpp"
-Cohesion: 0.06
-Nodes (56): _addDelimiters(), bleGetBattery(), bleGetDistanceKm(), bleGetLastNotifyMs(), bleGetMotorStopLogEnabled(), bleGetMotorStopLogEvery(), bleGetWheelMode(), bleLastMotorWriteOk() (+48 more)
+Cohesion: 0.03
+Nodes (83): _addDelimiters(), bleConnect(), bleGetBattery(), bleGetDistanceKm(), bleGetFirmwareVersion(), bleGetMac(), bleGetMotorStopLogEnabled(), bleGetMotorStopLogEvery() (+75 more)
 
 ### Community 1 - "transport_ble.h"
 Cohesion: 0.15
-Nodes (14): buzzer_beep(), buzzer_disable(), buzzer_enable(), buzzer_is_enabled(), buzzer_speed_tone(), buzzer_stop(), buzzer_test(), buzzer_tone() (+6 more)
+Nodes (16): buzzer_beep(), buzzer_disable(), buzzer_enable(), buzzer_is_enabled(), buzzer_speed_tone(), buzzer_stop(), buzzer_test(), buzzer_tone() (+8 more)
 
 ### Community 2 - "transport_rfcomm.h"
 Cohesion: 0.13
@@ -297,7 +304,7 @@ Nodes (8): Mapper, _config, _hasLastCommand, _lastCommand, _lastTime, _lowBatter
 
 ### Community 9 - "three.module.min.js"
 Cohesion: 0.02
-Nodes (85): _a, aa, ac, ar, bh, bind(), bp, br (+77 more)
+Nodes (76): _a, aa, ac, ar, bh, bind(), bp, br (+68 more)
 
 ### Community 10 - "Supervisor"
 Cohesion: 0.04
@@ -308,8 +315,8 @@ Cohesion: 0.18
 Nodes (6): M25 Remote Firmware Repo, m5squared Python Protocol Toolkit, generate_constants_header(), main(), generate_profiles_header(), main()
 
 ### Community 12 - "PmAnswer"
-Cohesion: 0.11
-Nodes (21): PmAnswer, PM_CANCEL, PM_NO, PM_NONE, PM_SKIP, PM_YES, _pmAskOutput(), _pmDetectPress() (+13 more)
+Cohesion: 0.16
+Nodes (15): PmAnswer, PM_CANCEL, PM_NO, PM_NONE, PM_SKIP, PM_YES, _pmAsk(), _pmAskOutput() (+7 more)
 
 ### Community 13 - "Cross-Platform BLE Communication"
 Cohesion: 0.10
@@ -324,20 +331,20 @@ Cohesion: 0.18
 Nodes (12): buzzFailure(), buzzSuccess(), buzzTestEnd(), buzzTestStart(), displayTestStatus(), ledErrorOff(), ledErrorOn(), ledStatusOff() (+4 more)
 
 ### Community 16 - "m25_wheel_rfcomm/nvs_config.h"
-Cohesion: 0.27
-Nodes (10): wheelcfg_clear(), wheelcfg_compiled_default_side(), wheelcfg_fill_runtime(), wheelcfg_is_valid_side(), wheelcfg_load(), wheelcfg_load_side(), wheelcfg_print(), wheelcfg_profile_for_side() (+2 more)
+Cohesion: 0.23
+Nodes (11): _cli_handle_config(), wheelcfg_clear(), wheelcfg_compiled_default_side(), wheelcfg_fill_runtime(), wheelcfg_is_valid_side(), wheelcfg_load(), wheelcfg_load_side(), wheelcfg_print() (+3 more)
 
 ### Community 17 - "BLE Command Stats Struct"
 Cohesion: 0.13
 Nodes (15): TxStats, assistLevel, driveMode, driveModeWriteFail, other, readCruise, readFw, readSoc (+7 more)
 
 ### Community 19 - "enclosure.py"
-Cohesion: 0.11
-Nodes (33): ADC1, ADC2, joystickDirectionLabel(), joystickExpectedCenterX(), joystickExpectedCenterY(), joystickGetDeadzonePct(), joystickHasRangeCalibration(), joystickMappingInvertX() (+25 more)
+Cohesion: 0.08
+Nodes (48): ADC1, ADC2, joystickApplyFullRangeCalibration(), joystickDirectionLabel(), joystickExpectedCenterX(), joystickExpectedCenterY(), joystickGetDeadzonePct(), joystickHasRangeCalibration() (+40 more)
 
 ### Community 21 - "m25_ble.h"
 Cohesion: 0.06
-Nodes (29): BleRecordEntry, data, direction, ms, rawLen, wheel, _isAck(), _isNack() (+21 more)
+Nodes (30): BleRecordEntry, data, direction, ms, rawLen, wheel, _isAck(), _isNack() (+22 more)
 
 ### Community 22 - "Serial Profile Commands"
 Cohesion: 0.06
@@ -352,8 +359,8 @@ Cohesion: 0.18
 Nodes (10): command_apply(), safety_battery_interval(), safety_battery_tick(), safety_cmd_timeout(), state_apply_timeout(), state_cmd_timed_out(), state_drain_battery(), state_init() (+2 more)
 
 ### Community 25 - "M25 Protocol Response Header"
-Cohesion: 0.08
-Nodes (24): 1. `generate_constants.py`, 2. `generate_profiles.py`, 3. `generate_tests.py`, Adding New Generators, After Core Algorithm Changes, After Profile Changes, After Protocol Changes, C++ code doesn't match Python behavior (+16 more)
+Cohesion: 0.06
+Nodes (31): 1. `generate_constants.py`, 2. `generate_profiles.py`, 3. `generate_tests.py`, Adding New Generators, After Core Algorithm Changes, After Profile Changes, After Protocol Changes, Benefits (+23 more)
 
 ### Community 26 - "LogTag"
 Cohesion: 0.09
@@ -361,7 +368,7 @@ Nodes (22): LogTag, TAG_ALL, TAG_AUTH, TAG_BLE, TAG_BOOT, TAG_BUTTON, TAG_BUZZER
 
 ### Community 27 - "run"
 Cohesion: 0.06
-Nodes (36): bleFullReset(), bleInit(), bleResetWheel(), bleSetMac(), _getWheels(), _transportClearLinkState(), _transportDisconnectLink(), _transportHasOpenLink() (+28 more)
+Nodes (42): bleAllConnected(), bleConnectWheel(), bleDisconnect(), bleFullReset(), bleInit(), bleResetNotifyTimers(), bleResetWheel(), bleSetKey() (+34 more)
 
 ### Community 28 - "selftest.h"
 Cohesion: 0.22
@@ -380,8 +387,8 @@ Cohesion: 0.11
 Nodes (18): Best Practices, BLE Notifications - How It Works, BLE Technical Details, CCCD (Client Characteristic Configuration Descriptor), Common Issues, Data corruption, GATT Characteristics, M25 Wheelchair Specifications (+10 more)
 
 ### Community 32 - "transport_ble.h"
-Cohesion: 0.07
-Nodes (12): ble_check_events(), ble_conn_time(), ble_first_valid(), ble_on_connect(), ble_on_disconnect(), ble_rx_queue_waiting(), ble_stale_count(), _BleRxCB (+4 more)
+Cohesion: 0.10
+Nodes (8): ble_check_events(), ble_on_connect(), ble_on_disconnect(), ble_rx_queue_waiting(), _BleRxPacket, data, len, _BleServerCB
 
 ### Community 33 - "BLE Client Disconnect Callbacks"
 Cohesion: 0.11
@@ -396,8 +403,8 @@ Cohesion: 0.12
 Nodes (16): APP_MGMT (0x01), BATT_MGMT (0x02), Byte Stuffing, CRC-16, Decrypting a Packet, Encrypting a Packet, Key Derivation (The Fun Part), M25 Protocol Documentation (+8 more)
 
 ### Community 37 - "gh"
-Cohesion: 0.13
-Nodes (4): au, gh, gm, su
+Cohesion: 0.17
+Nodes (3): gh, gm, zm
 
 ### Community 38 - "Legacy System State Bridge"
 Cohesion: 0.67
@@ -408,8 +415,8 @@ Cohesion: 0.14
 Nodes (13): 1. Configure `config.h`, 2. Set upload port in `platformio.ini`, 3. Build and upload, 4. Set wheel side once, 5. Connect from Python, Debug flags, Enabling BLE alongside RFCOMM, File structure (+5 more)
 
 ### Community 40 - "_notifyCallback"
-Cohesion: 0.10
-Nodes (16): ArmGesture, _phase, _sinceMs, ArmGestureEvent, ARM_GESTURE_DONE, ARM_GESTURE_NONE, ARM_GESTURE_STEP, Phase (+8 more)
+Cohesion: 0.15
+Nodes (13): ArmGesture, _phase, _sinceMs, ArmGestureEvent, ARM_GESTURE_DONE, ARM_GESTURE_NONE, ARM_GESTURE_STEP, Phase (+5 more)
 
 ### Community 41 - "_connectWheel"
 Cohesion: 0.19
@@ -435,13 +442,9 @@ Nodes (11): jobs, mirror, runs-on, steps, name, on, push, workflow_dispatch (+3 
 Cohesion: 0.15
 Nodes (12): 1. Credentials, 2. Build & Flash, 3. Serial interface, Configuration, Hardware, m25-remote, Quick Start, Related (+4 more)
 
-### Community 54 - "_connectWheel"
-Cohesion: 0.08
-Nodes (23): bleConnect(), blePrintWheelDetails(), bleRecordDump(), bleTick(), _bluedroidStatusStr(), _btControllerStatusStr(), _connectFailStr(), _connectWheel() (+15 more)
-
 ### Community 55 - "Logger"
-Cohesion: 0.10
-Nodes (19): _eventLogSink(), joystickApplyFullRangeCalibration(), joystickInit(), filename(), Logger, _level, _sink, _sinkLevel (+11 more)
+Cohesion: 0.12
+Nodes (16): _eventLogSink(), filename(), Logger, _level, _sink, _sinkLevel, _tagMask, LogLevel (+8 more)
 
 ### Community 58 - "led.h"
 Cohesion: 0.22
@@ -459,9 +462,9 @@ Nodes (9): 1. Battery Level Indicator, 2. Connection Status, 3. Assist Level Ind
 Cohesion: 0.08
 Nodes (3): ii(), wa, o()
 
-### Community 62 - ".transitionTo"
-Cohesion: 0.13
-Nodes (11): Buttons, Context, Goals, LEDs, Non-goals (for this version), Open questions, Pinout summary (for enclosure/wiring handoff), Remote control redesign — no-deadman, 3-button, integrated-LED version (+3 more)
+### Community 62 - "Remote control redesign — no-deadman, 3-button, integrated-LED version"
+Cohesion: 0.22
+Nodes (8): Buttons, Context, Goals, LEDs, Non-goals (for this version), Open questions, Pinout summary (for enclosure/wiring handoff), Remote control redesign — no-deadman, 3-button, integrated-LED version
 
 ### Community 63 - "enclosure.py"
 Cohesion: 0.11
@@ -476,7 +479,7 @@ Cohesion: 0.29
 Nodes (7): 1. Deadman Switch (Optional), 2. Timeout Protection, 3. Low Battery Warning, 4. Mode Indication, 5. Connection Loss Handling, Critical Safety Systems, Safety Features
 
 ### Community 66 - "analyze_log.py"
-Cohesion: 0.29
+Cohesion: 0.31
 Nodes (8): captures(), decode(), groups(), is_log_line(), main(), mask(), report_boot(), split_boots()
 
 ### Community 67 - "ble_rx_queue_waiting"
@@ -500,7 +503,7 @@ Cohesion: 0.33
 Nodes (6): Bluetooth Connection, Command Timing, Communication Requirements, Error Handling, Key Protocol Commands, Protocol Implementation
 
 ### Community 72 - "xh"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (6): bm, dd, fm, hh, wm, xh
 
 ### Community 73 - "PinFn"
@@ -508,8 +511,8 @@ Cohesion: 0.17
 Nodes (12): PinFn, PF_BTN_ASSIST, PF_BTN_ESTOP, PF_BTN_HILL, PF_BTN_POWER, PF_BUZZER, PF_COUNT, PF_LED_ASSIST (+4 more)
 
 ### Community 74 - "Sc"
-Cohesion: 0.16
-Nodes (3): Sc, yc, zm
+Cohesion: 0.18
+Nodes (3): ip, Sc, yc
 
 ### Community 75 - "Technical Specifications"
 Cohesion: 0.40
@@ -564,11 +567,11 @@ Cohesion: 0.14
 Nodes (24): x_cyl(), channel(), channel_beside(), check(), core(), dummies(), floor(), main() (+16 more)
 
 ### Community 94 - "ts"
-Cohesion: 0.07
-Nodes (8): cd, es, fl, id, mh, rc, ts, ud
+Cohesion: 0.08
+Nodes (8): cd, fl, hd, id, mh, rc, ts, ud
 
 ### Community 96 - "kr"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (4): gi(), kr, qn(), Yn()
 
 ### Community 97 - "e"
@@ -576,12 +579,12 @@ Cohesion: 0.09
 Nodes (12): t(), e, n(), c(), l(), o(), mp, a() (+4 more)
 
 ### Community 99 - "serial_commands.h"
-Cohesion: 0.07
-Nodes (46): bleGetAutoReconnect(), bleGetFirmwareVersion(), bleGetMac(), bleRecordEntryCount(), bleRecordIsActive(), nvsSaveJsMap(), nvsSaveJsRange(), LogTagInfo (+38 more)
+Cohesion: 0.09
+Nodes (31): bleGetAutoReconnect(), LogTagInfo, description, name, tag, _scCmdDecorateMsg(), _scCmdOut(), _scCmdOutf() (+23 more)
 
 ### Community 101 - ".parseObject"
-Cohesion: 0.09
-Nodes (5): jd, lp, op, qd, tc
+Cohesion: 0.08
+Nodes (6): jd, lp, op, qd, rp, tc
 
 ### Community 102 - "Yp"
 Cohesion: 0.08
@@ -590,6 +593,10 @@ Nodes (3): constructor(), setValue(), Yp
 ### Community 105 - "xd"
 Cohesion: 0.10
 Nodes (5): ad, md(), sd, xd, yd
+
+### Community 106 - "eu"
+Cohesion: 0.13
+Nodes (3): eu, iu, xm
 
 ### Community 107 - "app.js"
 Cohesion: 0.11
@@ -611,33 +618,29 @@ Nodes (5): am(), rm, sm(), Tl(), yr
 Cohesion: 0.15
 Nodes (3): A(), ol(), xr
 
-### Community 114 - "lr"
-Cohesion: 0.12
-Nodes (3): ah, fh, lr
-
 ### Community 115 - "bd"
 Cohesion: 0.15
 Nodes (4): bd, pd(), rd, td
 
 ### Community 116 - "bi"
-Cohesion: 0.08
-Nodes (8): bi, ci(), ia, nc, ph, rh, uh, yi
-
-### Community 117 - "bleIsConnected"
-Cohesion: 0.25
-Nodes (9): bleAllConnected(), bleAnyConnected(), bleConnectWheel(), bleDisconnect(), bleIsConnected(), bleSetKey(), _wheelActive(), ROADMAP Phase 3: Drive features (planned) (+1 more)
+Cohesion: 0.10
+Nodes (7): bi, ci(), nc, ph, rh, uh, yi
 
 ### Community 119 - "vl"
 Cohesion: 0.23
 Nodes (20): vl(), b(), D(), E(), f(), g(), I(), L() (+12 more)
 
 ### Community 120 - "buzzer.h"
-Cohesion: 0.11
-Nodes (13): buttonsInit(), buttonsPrintDebug(), init(), tick(), buzzerConfigure(), buzzerDeinit(), buzzerInit(), _buzzerOutput() (+5 more)
+Cohesion: 0.10
+Nodes (8): buttonsInit(), buttonsPrintDebug(), init(), tick(), calculateMotorCommand(), joystickToMotorCommand(), printMotorCommand(), supervisorStateToString()
 
 ### Community 122 - "ou"
-Cohesion: 0.07
-Nodes (11): bu(), fu(), gu(), hu, lu, ou, vu(), wu() (+3 more)
+Cohesion: 0.08
+Nodes (10): au, ju, lu, ou, su, _u(), vu(), wu() (+2 more)
+
+### Community 123 - "kd"
+Cohesion: 0.12
+Nodes (3): o(), ia, kd
 
 ### Community 126 - "cadquery"
 Cohesion: 0.25
@@ -647,29 +650,25 @@ Nodes (11): body(), dummies(), front(), main(), _shell(), sled(), stem_base(), v
 Cohesion: 0.20
 Nodes (15): ledFlashConfirm(), ledInit(), ledSetAssistLevel(), ledSetBattery(), ledSetBleMode(), _ledSetDuty(), ledSetHillHold(), _ledSetMode() (+7 more)
 
-### Community 132 - "ta"
-Cohesion: 0.13
-Nodes (4): _d(), gl(), ta, wp
-
 ### Community 133 - "bt"
-Cohesion: 0.12
-Nodes (9): ba(), ja(), bt(), Rt(), ka(), kl(), pa(), Pl() (+1 more)
+Cohesion: 0.08
+Nodes (14): ba(), ja(), bt(), Rt(), ka(), kl(), pa(), Pl() (+6 more)
 
 ### Community 134 - ".parse"
 Cohesion: 0.25
 Nodes (5): s(), r(), i(), pp, si()
 
 ### Community 135 - ".setAttribute"
-Cohesion: 0.07
-Nodes (9): ku(), ma, nu, pu, p(), ru, uu, vs (+1 more)
+Cohesion: 0.08
+Nodes (8): ku(), ma, nu, qu, ru, vs, ym(), zu()
 
 ### Community 136 - ".constructor"
-Cohesion: 0.20
-Nodes (3): ed(), a(), o()
+Cohesion: 0.16
+Nodes (3): gu(), a(), o()
 
 ### Community 137 - "PinMap"
 Cohesion: 0.18
-Nodes (36): PinMap, v, pinmapApplyBoot(), pinmapClear(), pinmapDefaults(), pinmapDiscard(), pinmapLearn(), pinmapLoad() (+28 more)
+Nodes (36): buzzerConfigure(), PinMap, v, pinmapApplyBoot(), pinmapClear(), pinmapDefaults(), pinmapDiscard(), pinmapLearn() (+28 more)
 
 ### Community 140 - "ESP32 Arduino Tests"
 Cohesion: 0.12
@@ -680,32 +679,40 @@ Cohesion: 0.18
 Nodes (9): lid(), joint_bottom(), joint_top(), lid(), module_top_smc30(), pinwheel(), rbox(), rloft() (+1 more)
 
 ### Community 144 - "ld"
-Cohesion: 0.11
-Nodes (4): fd(), hd, ld, wd
+Cohesion: 0.15
+Nodes (3): fd(), ld, wd
 
 ### Community 146 - "ta"
-Cohesion: 0.19
-Nodes (3): oa, qa(), za()
+Cohesion: 0.09
+Nodes (15): v(), oa, qa(), ya(), d(), f(), g(), u() (+7 more)
 
 ### Community 148 - "compare_tx_spp.py"
-Cohesion: 0.23
+Cohesion: 0.33
 Nodes (6): bag_compare(), _cmd_from_spp_bytes(), diff_sequences(), main(), parse_stream(), summarize()
+
+### Community 150 - "es"
+Cohesion: 0.22
+Nodes (3): es, mm, Tm
 
 ### Community 153 - "build.py"
 Cohesion: 0.29
 Nodes (5): build(), fix_svg(), main(), serve(), stale()
 
-### Community 154 - "zl"
-Cohesion: 0.07
-Nodes (24): v(), hl(), j(), K(), q(), W(), na, qs (+16 more)
+### Community 154 - ".constructor"
+Cohesion: 0.15
+Nodes (11): hl(), j(), K(), q(), W(), Ft(), Jt(), kt() (+3 more)
 
 ### Community 155 - "ec"
-Cohesion: 0.15
+Cohesion: 0.13
 Nodes (3): ec, vc, Xn()
 
-### Community 159 - "Benefits"
-Cohesion: 0.29
-Nodes (7): Benefits, ✅ Documentation in Code, ✅ Memory Efficiency, ✅ No Manual Synchronization, ✅ Single Source of Truth, ✅ Type Safety, ✅ Validated Behavior
+### Community 158 - "ml"
+Cohesion: 0.18
+Nodes (10): cl(), dl(), gl(), ll(), ml(), rl(), ul(), yl() (+2 more)
+
+### Community 159 - "buzzer.h"
+Cohesion: 0.33
+Nodes (5): buzzerDeinit(), buzzerInit(), _buzzerOutput(), buzzerStop(), _pmRestoreHardware()
 
 ### Community 160 - "generate_tests.py"
 Cohesion: 0.21
@@ -724,8 +731,8 @@ Cohesion: 0.50
 Nodes (4): _MotorCmd, isStop, left, right
 
 ### Community 166 - "wi"
-Cohesion: 0.08
-Nodes (14): Ea(), fa, Ft(), Jt(), kt(), Qt(), Yt(), zt() (+6 more)
+Cohesion: 0.11
+Nodes (8): Ea(), fa, li, pi, ra, ri, wi, S()
 
 ### Community 169 - "Modular remote enclosure"
 Cohesion: 0.18
@@ -735,17 +742,33 @@ Nodes (10): Assembly, Compact body (DRAFT), Files, Hardware, Key dimensions, Mod
 Cohesion: 0.27
 Nodes (11): handleKeyDown(), handleMouseMoveRotate(), handleTouchMoveDolly(), handleTouchMoveDollyPan(), handleTouchMoveDollyRotate(), handleTouchMovePan(), handleTouchMoveRotate(), onTouchMove() (+3 more)
 
-### Community 180 - ".constructor"
-Cohesion: 0.09
-Nodes (8): da(), r(), em, Hn, ql, A(), C(), R()
+### Community 181 - ".constructor"
+Cohesion: 0.38
+Nodes (5): da(), r(), A(), C(), R()
 
 ### Community 182 - "nm"
 Cohesion: 0.27
 Nodes (3): nm, a(), o()
 
+### Community 183 - "_pmDetectPress"
+Cohesion: 0.33
+Nodes (7): _pmDetectPress(), PmScan, idle, n, pins, since, _pmWaitAllIdle()
+
+### Community 186 - "profiles.h"
+Cohesion: 0.47
+Nodes (3): getProfileById(), getProfileByName(), loadProfileParams()
+
+### Community 188 - ".raycast"
+Cohesion: 0.11
+Nodes (4): gd(), pu, uu, xc()
+
 ### Community 193 - "tests/README.md"
 Cohesion: 0.25
 Nodes (5): tests/, Hardware Setup, Libraries, Pin Connections, Troubleshooting
+
+### Community 195 - "fu"
+Cohesion: 0.40
+Nodes (3): bu(), fu(), hu
 
 ### Community 196 - "Architecture"
 Cohesion: 0.29
@@ -792,21 +815,21 @@ Nodes (3): Enclosure preview site, GitHub Pages, Run
 ## Knowledge Gaps
 - **244 isolated node(s):** `NONE`, `ERROR`, `WARN`, `INFO`, `DEBUG` (+239 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1631 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **86 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **87 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `fake_wheel README` connect `m25_protocol.h` to `_connectWheel`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
 - **Are the 70 inferred relationships involving `_scDispatch()` (e.g. with `buttonsPrintDebug()` and `eventLogClear()`) actually correct?**
   _`_scDispatch()` has 70 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NONE`, `ERROR`, `WARN` to the rest of the system?**
   _244 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `m25_ble.cpp` be split into smaller, more focused modules?**
-  _Cohesion score 0.055178652193577565 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.03445650104702075 - nodes in this community are weakly interconnected._
 - **Why does `wifi_joystick README` connect `_connectWheel` to `m25_protocol.h`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
