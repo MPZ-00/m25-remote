@@ -408,6 +408,7 @@ void setup() {
         }
         uint16_t v = 0;
         if (nvsLoadU16("arm_hold", &v) && v >= 300 && v <= 5000) armHoldMs = v;
+        if (nvsLoadU16("send_ms", &v) && v >= SEND_INTERVAL_MIN_MS && v <= SEND_INTERVAL_MAX_MS) supervisor.setSendIntervalMs(v);
         if (nvsLoadU16("idle_dis", &v) && v >= 10 && v <= 1800) supervisor.setArmIdleTimeoutMs((uint32_t)v * 1000);
     }
 

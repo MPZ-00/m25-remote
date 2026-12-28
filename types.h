@@ -213,6 +213,7 @@ struct SupervisorConfig {
     // Requires confirmation: only useful if the wheel sends notifies for REMOTE_SPEED writes.
     // 0 = disabled.
     uint32_t notifyStaleTimeoutMs;
+    uint32_t sendIntervalMs;         // Min time between drive commands; also slows the ARMED keep-alive if longer
     
     SupervisorConfig()
         : loopIntervalMs(50)           // 20 Hz
@@ -225,6 +226,7 @@ struct SupervisorConfig {
         , telemetryPollIntervalMs(10000)
         , lowBatteryThreshold(20)
         , notifyStaleTimeoutMs(0)    // disabled until confirmed with real wheels
+        , sendIntervalMs(50)
     {}
 };
 

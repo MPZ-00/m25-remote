@@ -40,6 +40,8 @@ Supervisor::Supervisor(Mapper& mapper, const SupervisorConfig& config)
     , _neutralSinceMs(0)
     , _neutralConfirmed(false)
     , _lastArmedKeepaliveMs(0)
+    , _lastDriveCmdMs(0)
+    , _offCenterLogMs(0)
     , _driveEntryMs(0)
     , _reconnectNotBeforeMs(0)
     , _reconnectReqCooldownUntilMs(0)
@@ -287,6 +289,11 @@ void Supervisor::processInput(const ControlState& control) {
             }
             else {
                 _neutralSinceMs = 0;
+                if (millis() - _armedEntryMs >= 3000 && millis() - _offCenterLogMs >= 10000) {
+                    _offCenterLogMs = millis();
+                    LOG_WARN(TAG_SUPERVISOR, "Drive blocked: stick not centered (fwd %+.2f, side %+.2f)",
+                        control.vx, control.vy);
+                }
             }
             if (!_deadzoneStopLatched) {
                 sendStop();
@@ -353,6 +360,16 @@ void Supervisor::processInput(const ControlState& control) {
         // Joystick still active: reset the idle timer
         _idleHoldStartMs = 0;
         _deadzoneStopLatched = false;
+
+        if (!control.isSafe()) {
+            LOG_WARN(TAG_SAFETY, "Unsafe input while driving");
+            sendStop();
+            return;
+        }
+
+        // Only motion waits; stops above and in the watchdogs go out at once
+        if (millis() - _lastDriveCmdMs < _config.sendIntervalMs) return;
+        _lastDriveCmdMs = millis();
 
         // Map to command
         CommandFrame cmd;
@@ -625,7 +642,7 @@ void Supervisor::handleArmed() {
 
     // Keep-alive: periodic zero-speed to maintain the wheel's remote-mode watchdog.
     uint32_t now = millis();
-    if (bleAnyConnected() && (now - _lastArmedKeepaliveMs >= ARMED_KEEPALIVE_INTERVAL_MS)) {
+    if (bleAnyConnected() && (now - _lastArmedKeepaliveMs >= max((uint32_t)ARMED_KEEPALIVE_INTERVAL_MS, _config.sendIntervalMs))) {
         _lastArmedKeepaliveMs = now;
         sendStop();
     }
@@ -888,6 +905,7 @@ void Supervisor::transitionTo(SupervisorState newState) {
     // before the first motor command is even sent.
     if (newState == SUPERVISOR_DRIVING) {
         bleResetNotifyTimers();
+        _lastDriveCmdMs = millis() - _config.sendIntervalMs;  // first command goes out at once
         _driveEntryMs = millis();  // anchor for the stale-notify watchdog
         _deadzoneStopLatched = false;
     }

@@ -216,6 +216,10 @@
 // adequate margin while the joystick is centred.
 #define ARMED_KEEPALIVE_INTERVAL_MS  80
 
+// Allowed range of the serial 'sendrate' command (ms between drive commands)
+#define SEND_INTERVAL_MIN_MS  20
+#define SEND_INTERVAL_MAX_MS  300
+
 // Blink periods
 #define BLINK_SLOW_MS         1000  // 1 Hz  (slow blink, e.g. learning mode)
 #define BLINK_FAST_MS         500   // 2 Hz  (fast blink, e.g. error / low bat)

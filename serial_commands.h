@@ -28,6 +28,7 @@
  *   autoarm [on|off]            Show/set arm on BLE connect (NVS)
  *   armhold [300-5000]          Show/set assist hold ms for arm/disarm (NVS)
  *   idledisarm [10-1800]        Show/set idle auto-disarm seconds (NVS)
+ *   sendrate [20-300]           Show/set ms between commands to the wheels (NVS)
  *   selftest                    Schedule hardware self-test for next boot (NVS)
  *   fwd [speed] [ms]            Drive straight forward at speed% for ms (default 30%% 2000ms, max 5s)
  *   bwd [speed] [ms]            Drive straight backward (same defaults)
@@ -260,6 +261,7 @@ static void _scPrintHelp() {
     _scCmdOut("  deadzone [3-30]           Show or set joystick deadzone in %% of travel (persisted)");
     _scCmdOut("  autoarm [on|off]          Arm automatically on connect (persisted)");
     _scCmdOut("  armhold [300-5000]        Assist hold time in ms to arm/disarm (persisted)");
+    _scCmdOut("  sendrate [20-300]         ms between commands to the wheels, higher = less radio traffic (persisted)");
     _scCmdOut("  idledisarm [10-1800]      Seconds of untouched stick before auto-disarm (persisted)");
     _scCmdOut("  selftest                  Run LED/button/joystick self-test on next boot");
     _scCmdOut("  logfile [dump|clear]      Flash event log status, print, or erase");
@@ -1353,6 +1355,24 @@ static void _scDispatch(const char* cmd, const SerialContext& ctx) {
         *ctx.armHoldMs = (uint32_t)v;
         bool saved = nvsSaveU16("arm_hold", (uint16_t)v);
         _scCmdOutf("armhold: %d ms %s", v, saved ? "(persisted to NVS)" : "(NVS save failed - runtime only)");
+        return;
+    }
+
+    // sendrate [ms]
+    if (strcmp(cmd, "sendrate") == 0 || strncmp(cmd, "sendrate ", 9) == 0) {
+        if (!ctx.supervisor) return;
+        if (cmd[8] == '\0') {
+            _scCmdOutf("sendrate: one command every %lu ms", (unsigned long)ctx.supervisor->getConfig().sendIntervalMs);
+            return;
+        }
+        int v = atoi(cmd + 9);
+        if (v < SEND_INTERVAL_MIN_MS || v > SEND_INTERVAL_MAX_MS) {
+            _scCmdOutf("sendrate: use %d-%d (ms, default 50)", SEND_INTERVAL_MIN_MS, SEND_INTERVAL_MAX_MS);
+            return;
+        }
+        ctx.supervisor->setSendIntervalMs((uint32_t)v);
+        bool saved = nvsSaveU16("send_ms", (uint16_t)v);
+        _scCmdOutf("sendrate: %d ms %s", v, saved ? "(persisted to NVS)" : "(NVS save failed - runtime only)");
         return;
     }
 

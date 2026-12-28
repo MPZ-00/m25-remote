@@ -106,6 +106,7 @@ public:
     bool isAutoArm() const { return _autoArm; }
 
     void setArmIdleTimeoutMs(uint32_t ms) { _config.armIdleTimeoutMs = ms; }
+    void setSendIntervalMs(uint32_t ms) { _config.sendIntervalMs = ms; }
     
     /**
      * Request disarm (ARMED or DRIVING -> PAIRED)
@@ -201,6 +202,8 @@ private:
     uint32_t _neutralSinceMs;
     bool     _neutralConfirmed;     // neutral interlock passed since arming
     uint32_t _lastArmedKeepaliveMs; // millis() of last zero-speed keep-alive sent in ARMED state
+    uint32_t _lastDriveCmdMs;       // millis() of the last drive command from the stick
+    uint32_t _offCenterLogMs;       // millis() of the last "stick not centered" warning
     uint32_t _driveEntryMs;         // millis() when DRIVING state was entered (stale-notify watchdog anchor)
     uint32_t _reconnectNotBeforeMs; // earliest millis() to spawn first connect task (post-stop settle)
     uint32_t _reconnectReqCooldownUntilMs; // debounce window for manual reconnect requests
