@@ -35,7 +35,8 @@ Evidence from field logs, before the latest changes: 19 drops in 40 minutes arme
 **Done when:** a normal drive runs without drops, and a deliberately cut link stops the chair in a known time.
 
 ## 2. Safety gaps
-- **Deadman:** `NO_DEADMAN_HARDWARE` is set, so moving the stick is enough to drive. The [redesign spec](docs/superpowers/specs/2026-07-26-remote-control-redesign-design.md) drops the deadman button, `device_config.h` still plans one. Needs a decision.
+- **Stuck or accidentally pushed stick:** the remote has no deadman button by design, so a deflected stick keeps driving until it is released or the E-stop is pressed. The 60 s idle disarm only runs while the stick is centered.
+- **What the wheels stop on their own:** holding a wheel back is expected to end remote driving. Confirm it on the chair, and check that the remote notices.
 - **Emergency stop:** the button sends its stop over Bluetooth and cannot reach a wheel without a link. Stop time on the chair is not measured.
 - **Supervisor tests:** `tests/test_supervisor/` only covers enums, config defaults and the mapper hand-off. State changes, watchdogs, failsafe and the pause on a silent wheel need tests.
 - **Auto-arm skips the assist level:** with `autoarm on`, the level is not sent to the wheels after connecting.
@@ -87,5 +88,6 @@ No work planned until the link and the safety gaps are settled.
 
 ## Related
 - Setup and commands: [`README.md`](README.md)
+- Changes per version: [`CHANGELOG.md`](CHANGELOG.md)
 - Protocol: [`doc/m25-protocol.md`](doc/m25-protocol.md), [`doc/ble-cross-platform.md`](doc/ble-cross-platform.md)
 - Python toolkit: [codeberg.org/roll2own/m5squared](https://codeberg.org/roll2own/m5squared)
