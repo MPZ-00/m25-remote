@@ -332,6 +332,11 @@ void Supervisor::processInput(const ControlState& control) {
             if (_idleHoldStartMs == 0) {
                 _idleHoldStartMs = millis();
             }
+            // The heartbeat repeats the mapper's last command, so it has to become a stop
+            ControlState released = control;
+            released.mode = DRIVE_MODE_STOP;
+            CommandFrame stopCmd;
+            _mapper.map(released, stopCmd);
             if (!_deadzoneStopLatched) {
                 sendStop();
                 _deadzoneStopLatched = true;
@@ -836,6 +841,11 @@ void Supervisor::transitionTo(SupervisorState newState) {
         _mapper.reset();
         _driveSessionActive = false;       // drive session over on full disconnect/failsafe
         _lastTelemetryPollMs = millis();    // defer next telemetry poll by one interval
+    }
+
+    // A link lost mid-drive must not replay the old speed once it is back
+    if (oldState == SUPERVISOR_DRIVING && newState != SUPERVISOR_ARMED) {
+        _mapper.reset();
     }
 
     // Only from CONNECTING: ARMED/DRIVING -> PAIRED is a disarm and must stick
