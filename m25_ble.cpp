@@ -280,7 +280,7 @@ static LinkDiag _linkDiag[WHEEL_COUNT];
 
 static const char* _linkReasonStr(int reason) {
     switch (reason) {
-    case 0x08:  return "wheel stopped answering (switched off, out of range or interference)";
+    case 0x08:  return "nothing received from the wheel any more, remote gave up";
     case 0x13:  return "wheel closed the connection";
     case 0x14:  return "wheel closed the connection (low resources)";
     case 0x15:  return "wheel is switching off";
@@ -322,8 +322,8 @@ static void _requestRssi(LinkDiag& d) {
 }
 
 static void _rssiStr(const LinkDiag& d, char* out, size_t size) {
-    if (d.rssi == 0) snprintf(out, size, "signal unknown");
-    else snprintf(out, size, "signal %d dBm, worst %d", (int)d.rssi, (int)d.rssiMin);
+    if (d.rssi == 0) snprintf(out, size, "wheel signal here unknown");
+    else snprintf(out, size, "wheel signal here %d dBm, weakest %d", (int)d.rssi, (int)d.rssiMin);
 }
 
 // Links without their own setting inherit DEFAULT. Lost on every stack deinit.
@@ -366,11 +366,11 @@ static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble
             const uint32_t now = millis();
             const uint32_t upMs = now - d.upSinceMs;
             d.upSinceMs = 0;
-            char sig[40], rx[40];
+            char sig[56], rx[40];
             _rssiStr(d, sig, sizeof(sig));
             const uint32_t quietMs = now - d.lastRxMs;
-            if (d.lastRxMs == 0) snprintf(rx, sizeof(rx), "never answered");
-            else snprintf(rx, sizeof(rx), "last answer %lu.%lu s before",
+            if (d.lastRxMs == 0) snprintf(rx, sizeof(rx), "no reply on this link");
+            else snprintf(rx, sizeof(rx), "last reply %lu.%lu s earlier",
                 (unsigned long)(quietMs / 1000), (unsigned long)(quietMs % 1000 / 100));
             const char* why = _linkReasonStr(d.reason);
             Logger::instance().logForced(LogLevel::WARN, TAG_BLE, __FILE__, __LINE__,
@@ -2085,7 +2085,7 @@ bool _connectWheel(int idx) {
     w.consecutiveFails = 0;
 #if M25_TRANSPORT_BLE
     const uint32_t totalMs = millis() - connectStartMs;
-    char sig[40];
+    char sig[56];
     _rssiStr(_linkDiag[idx], sig, sizeof(sig));
     Logger::instance().logForced(LogLevel::INFO, TAG_BLE, __FILE__, __LINE__,
         "%s wheel ready in %lu ms (link %lu, setup %lu, interval %u.%02u ms, %s)", wheelName,
@@ -2975,9 +2975,9 @@ void blePrintWheelDetails() {
         _WD_LOG("  protocolRdy  : %s", w.protocolReady ? "yes" : "no");
 #if M25_TRANSPORT_BLE
         if (_linkDiag[i].upSinceMs != 0) {
-            char sig[40];
+            char sig[56];
             _rssiStr(_linkDiag[i], sig, sizeof(sig));
-            _WD_LOG("  signal       : %s", sig);
+            _WD_LOG("  reception    : %s", sig);
         }
 #endif
         _WD_LOG("  failCount    : %u / %u", (unsigned)w.consecutiveFails,
