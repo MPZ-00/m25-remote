@@ -697,6 +697,17 @@ static void _transportClearLinkState(WheelConnState_t& w, int idx) {
 #endif
 }
 
+// Characteristic pointers may only go away under the TX mutex: a write on the
+// other core would call through a null pointer. On timeout they stay, the flags
+// already block new writes and the next connect replaces them.
+static void _closeForSend(WheelConnState_t& w, int idx) {
+    const bool locked = _bleTxMutex && xSemaphoreTake(_bleTxMutex, pdMS_TO_TICKS(200)) == pdTRUE;
+    w.connected = false;
+    w.protocolReady = false;
+    if (locked || !_bleTxMutex) _transportClearLinkState(w, idx);
+    if (locked) xSemaphoreGive(_bleTxMutex);
+}
+
 static bool _transportIsProtocolConnected(const WheelConnState_t& w) {
 #if M25_TRANSPORT_BLE
     return w.connected && w.protocolReady && w.client != nullptr && w.client->isConnected();
@@ -1548,14 +1559,7 @@ void _notifyCallback(BLERemoteCharacteristic* pChar, uint8_t* pData, size_t leng
 void M25DisconnectCallback::onConnect(BLEClient*) {}
 
 void M25DisconnectCallback::onDisconnect(BLEClient*) {
-    // Runs on the BT task; a write in flight can hold the mutex past the timeout,
-    // and giving a mutex this task doesn't own trips a FreeRTOS assert.
-    const bool locked = _bleTxMutex && xSemaphoreTake(_bleTxMutex, pdMS_TO_TICKS(200)) == pdTRUE;
-
-    _wheels[wheelIdx].connected = false;
-    _wheels[wheelIdx].rxChar = nullptr;
-    _wheels[wheelIdx].txChar = nullptr;
-    _wheels[wheelIdx].protocolReady = false;
+    _closeForSend(_wheels[wheelIdx], wheelIdx);
     _wheels[wheelIdx].driveModeBits = 0;
     _wheels[wheelIdx].lastDriveModeWriteMs = 0;
     _wheels[wheelIdx].driveModeReadbackBits = 0;
@@ -1563,8 +1567,6 @@ void M25DisconnectCallback::onDisconnect(BLEClient*) {
     _wheels[wheelIdx].driveModeReadbackValid = false;
     _wheels[wheelIdx].txFailStreak = 0;
     _wheels[wheelIdx].lastTxFailMs = 0;
-
-    if (locked) xSemaphoreGive(_bleTxMutex);
     // _gattcDiagHandler logs the loss, it knows the reason
 }
 #endif
@@ -1861,13 +1863,13 @@ bool _connectWheel(int idx) {
             w.rxWriteWithResponse ? "write-with-response" : "write-without-response");
     }
 
-    if (w.txChar && w.txChar->canNotify()) {
-        w.txChar->registerForNotify(_notifyCallback);
+    if (txChar && txChar->canNotify()) {
+        txChar->registerForNotify(_notifyCallback);
         // Descriptors come from the finished discovery, so waiting only helps if 0x2902 is missing
-        if (w.txChar->getDescriptor(BLEUUID((uint16_t)0x2902)) == nullptr) {
+        if (txChar->getDescriptor(BLEUUID((uint16_t)0x2902)) == nullptr) {
             LOG_WARN(TAG_BLE, "%s wheel: no notify descriptor, registering again", wheelName);
             delay(BLE_NOTIFY_RETRY_DELAY_MS);
-            w.txChar->registerForNotify(_notifyCallback);
+            txChar->registerForNotify(_notifyCallback);
         }
         LOG_INFO(TAG_BLE, "%s wheel: Notifications enabled", wheelName);
     }
@@ -2270,6 +2272,9 @@ void bleResetWheel(int idx) {
     // Nulling w.client would force BLEDevice::createClient() on every retry,
     // which leaks GATT client slots from the ESP32 BLE stack and eventually
     // corrupts its internal state, causing persistent encryption failures.
+#if M25_TRANSPORT_BLE
+    _closeForSend(w, idx);
+#endif
     if (_transportHasOpenLink(w)) {
         _transportDisconnectLink(w);
     }
@@ -2283,7 +2288,9 @@ void bleResetWheel(int idx) {
     w.driveModeReadbackBits = 0;
     w.driveModeReadbackMs = 0;
     w.driveModeReadbackValid = false;
+#if M25_TRANSPORT_RFCOMM
     _transportClearLinkState(w, idx);
+#endif
     w.receivedFirstAck = false;
     w.consecutiveFails = 0;
     w.lastNotifyMs = 0;
@@ -2379,10 +2386,15 @@ void bleDisconnect() {
             uint8_t norm = M25_DRIVE_MODE_NORMAL;
             _sendCommand(i, M25_SRV_APP_MGMT, M25_PARAM_WRITE_DRIVE_MODE, &norm, 1);
         }
+#if M25_TRANSPORT_BLE
+        _closeForSend(w, i);
+        _transportDisconnectLink(w);
+#else
         _transportDisconnectLink(w);
         _transportClearLinkState(w, i);
         w.connected = false;
         w.protocolReady = false;
+#endif
         w.driveModeBits = 0;
         w.lastDriveModeWriteMs = 0;
         w.driveModeReadbackBits = 0;
