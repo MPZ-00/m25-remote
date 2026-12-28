@@ -1,7 +1,7 @@
 # Graph Report - m25-remote  (2026-12-28)
 
 ## Corpus Check
-- 98 files · ~246,099 words
+- 98 files · ~246,107 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 80 file(s) not represented in the graph (top: .step 32, .stl 21, .ino 9)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e0532c43`
+- Built from commit: `10aaf681`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -810,7 +810,7 @@ Nodes (3): Enclosure preview site, GitHub Pages, Run
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `fake_wheel README` connect `m25_protocol.h` to `_connectWheel`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
 - **Are the 70 inferred relationships involving `_scDispatch()` (e.g. with `buttonsPrintDebug()` and `eventLogClear()`) actually correct?**
   _`_scDispatch()` has 70 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `NONE`, `ERROR`, `WARN` to the rest of the system?**
@@ -818,7 +818,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `m25_ble.cpp` be split into smaller, more focused modules?**
   _Cohesion score 0.045112781954887216 - nodes in this community are weakly interconnected._
 - **Why does `wifi_joystick README` connect `_connectWheel` to `m25_protocol.h`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._

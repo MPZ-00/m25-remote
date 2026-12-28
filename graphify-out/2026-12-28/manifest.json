@@ -168,9 +168,9 @@
     "semantic_hash": "afd67527f337828325a0566dab74bb91"
   },
   "device_config.h": {
-    "mtime": 1798480945.2488503,
-    "seen": 1798481081.8871787,
-    "ast_hash": "eab75535dddc26ba9748542172e9091d",
+    "mtime": 1798481854.389161,
+    "seen": 1798481907.5955195,
+    "ast_hash": "0756ca02ac7dc8a7df1e86d4c744c7c3",
     "semantic_hash": ""
   },
   "fake_wheel/buzzer_control.h": {
@@ -366,10 +366,10 @@
     "semantic_hash": ""
   },
   "ROADMAP.md": {
-    "mtime": 1785598939.5184076,
-    "seen": 1793316478.0368633,
-    "ast_hash": "5d7d7cf7742485e4c3cb4d1ab7755dbf",
-    "semantic_hash": "5d7d7cf7742485e4c3cb4d1ab7755dbf"
+    "mtime": 1798481854.3906646,
+    "seen": 1798481907.5955727,
+    "ast_hash": "06de4543d639505b95121b93d38df778",
+    "semantic_hash": ""
   },
   "archive/m25_wheel_rfcomm/README.md": {
     "mtime": 1785598939.5195098,
@@ -861,6 +861,12 @@
     "mtime": 1798378539.716532,
     "seen": 1798378724.8314087,
     "ast_hash": "3c87962bc2c21d1f3b8d0f7dfe187dda",
+    "semantic_hash": ""
+  },
+  "CHANGELOG.md": {
+    "mtime": 1798481898.1132789,
+    "seen": 1798481907.5955694,
+    "ast_hash": "8b5890eb26efe0ff3f00b5831e7259b5",
     "semantic_hash": ""
   }
 }
