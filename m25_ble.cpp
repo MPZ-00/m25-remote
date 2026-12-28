@@ -275,6 +275,8 @@ struct LinkDiag {
     volatile uint32_t lastRxMs;    // last notification, 0 = none on this link
     volatile int8_t   rssi;        // dBm, 0 = not measured on this link
     volatile int8_t   rssiMin;
+    volatile uint16_t connId;
+    volatile uint16_t mtu;         // 0 = not negotiated on this link
 };
 static LinkDiag _linkDiag[WHEEL_COUNT];
 
@@ -337,6 +339,13 @@ static void _applyTxPower() {
 // Runs on the BT task, after BLEClient handled the same event. DISCONNECT is
 // delivered once per registered client, hence the upSinceMs guard.
 static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble_gattc_cb_param_t* p) {
+    if (event == ESP_GATTC_CFG_MTU_EVT) {
+        if (p->cfg_mtu.status != ESP_GATT_OK) return;
+        for (LinkDiag& d : _linkDiag) {
+            if (d.upSinceMs != 0 && d.connId == p->cfg_mtu.conn_id) d.mtu = p->cfg_mtu.mtu;
+        }
+        return;
+    }
     const uint8_t* bda;
     switch (event) {
     case ESP_GATTC_CONNECT_EVT:    bda = p->connect.remote_bda;    break;
@@ -353,6 +362,7 @@ static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble
         else if (event == ESP_GATTC_OPEN_EVT) {
             d.openStatus = p->open.status;
             if (p->open.status == ESP_GATT_OK) {
+                d.connId = p->open.conn_id;
                 d.lastRxMs = 0;
                 d.rssi = 0;
                 d.rssiMin = 0;
@@ -1734,6 +1744,7 @@ bool _connectWheel(int idx) {
     diag.reason = -1;
     diag.interval = 0;
     diag.upSinceMs = 0;
+    diag.mtu = 0;
 
     esp_bd_addr_t bda;
     memcpy(bda, diag.bda, sizeof(bda));
@@ -1743,6 +1754,7 @@ bool _connectWheel(int idx) {
         LOG_DEBUG(TAG_BLE, "%s wheel: link timing request not accepted (%s)", wheelName, esp_err_to_name(prc));
     }
 
+    const uint16_t previousConnId = w.client->getConnId();
     const uint32_t connectStartMs = millis();
     if (!w.client->connect(addr)) {
         const uint32_t elapsed = millis() - connectStartMs;
@@ -1760,6 +1772,17 @@ bool _connectWheel(int idx) {
         return false;
     }
     const uint32_t linkMs = millis() - connectStartMs;
+
+    // BLEClient only asks for a larger MTU if the link got the same id as the one
+    // before. Without it every frame is cut short and the wheel never replies.
+    if (w.client->getConnId() != previousConnId) {
+        esp_err_t mrc = esp_ble_gattc_send_mtu_req(w.client->getGattcIf(), w.client->getConnId());
+        if (mrc != ESP_OK) LOG_WARN(TAG_BLE, "%s wheel: MTU request failed (%s)", wheelName, esp_err_to_name(mrc));
+    }
+    const uint32_t mtuStartMs = millis();
+    while (diag.mtu == 0 && w.client->isConnected() && millis() - mtuStartMs < BLE_MTU_WAIT_MS) delay(5);
+    if (diag.mtu == 0) LOG_WARN(TAG_BLE, "%s wheel: no MTU answer, commands may be cut short", wheelName);
+    else LOG_INFO(TAG_BLE, "%s wheel: MTU %u", wheelName, (unsigned)diag.mtu);
 
     // Probe known service+characteristic profiles in order.
     // tx = notify characteristic, rx = write characteristic.
