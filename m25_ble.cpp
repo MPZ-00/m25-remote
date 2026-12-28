@@ -343,9 +343,14 @@ static void _applyTxPower() {
 // delivered once per registered client, hence the upSinceMs guard.
 static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble_gattc_cb_param_t* p) {
     if (event == ESP_GATTC_CFG_MTU_EVT) {
-        if (p->cfg_mtu.status != ESP_GATT_OK) return;
-        for (LinkDiag& d : _linkDiag) {
-            if (d.upSinceMs != 0 && d.connId == p->cfg_mtu.conn_id) d.mtu = p->cfg_mtu.mtu;
+        for (int i = 0; i < WHEEL_COUNT; i++) {
+            LinkDiag& d = _linkDiag[i];
+            if (d.upSinceMs == 0 || d.connId != p->cfg_mtu.conn_id) continue;
+            const bool ok = p->cfg_mtu.status == ESP_GATT_OK;
+            if (ok) d.mtu = p->cfg_mtu.mtu;
+            Logger::instance().logForced(ok ? LogLevel::INFO : LogLevel::WARN, TAG_BLE, __FILE__, __LINE__,
+                "%s wheel: MTU %u after %lu ms [status %d]", i == WHEEL_LEFT ? "Left" : "Right",
+                (unsigned)p->cfg_mtu.mtu, (unsigned long)(millis() - d.upSinceMs), (int)p->cfg_mtu.status);
         }
         return;
     }
@@ -1789,14 +1794,11 @@ bool _connectWheel(int idx) {
 
     // BLEClient only asks for a larger MTU if the link got the same id as the one
     // before. Without it every frame is cut short and the wheel never replies.
+    // No wait for the answer: the stack finishes this before the discovery below.
     if (w.client->getConnId() != previousConnId) {
         esp_err_t mrc = esp_ble_gattc_send_mtu_req(w.client->getGattcIf(), w.client->getConnId());
         if (mrc != ESP_OK) LOG_WARN(TAG_BLE, "%s wheel: MTU request failed (%s)", wheelName, esp_err_to_name(mrc));
     }
-    const uint32_t mtuStartMs = millis();
-    while (diag.mtu == 0 && w.client->isConnected() && millis() - mtuStartMs < BLE_MTU_WAIT_MS) delay(5);
-    if (diag.mtu == 0) LOG_WARN(TAG_BLE, "%s wheel: no MTU answer, commands may be cut short", wheelName);
-    else LOG_INFO(TAG_BLE, "%s wheel: MTU %u", wheelName, (unsigned)diag.mtu);
 
     // Probe known service+characteristic profiles in order.
     // tx = notify characteristic, rx = write characteristic.
@@ -3030,6 +3032,7 @@ void blePrintWheelDetails() {
             char sig[56];
             _rssiStr(_linkDiag[i], sig, sizeof(sig));
             _WD_LOG("  reception    : %s", sig);
+            _WD_LOG("  MTU          : %u%s", (unsigned)_linkDiag[i].mtu, _linkDiag[i].mtu ? "" : " (no answer)");
             _WD_LOG("  confirm time : last %lu ms, worst %lu ms",
                 (unsigned long)_confirmMs[i], (unsigned long)_confirmWorstMs[i]);
         }
