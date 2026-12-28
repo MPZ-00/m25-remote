@@ -1367,7 +1367,7 @@ static void _scDispatch(const char* cmd, const SerialContext& ctx) {
         }
         int v = atoi(cmd + 9);
         if (v < SEND_INTERVAL_MIN_MS || v > SEND_INTERVAL_MAX_MS) {
-            _scCmdOutf("sendrate: use %d-%d (ms, default 50)", SEND_INTERVAL_MIN_MS, SEND_INTERVAL_MAX_MS);
+            _scCmdOutf("sendrate: use %d-%d (ms, default 200)", SEND_INTERVAL_MIN_MS, SEND_INTERVAL_MAX_MS);
             return;
         }
         ctx.supervisor->setSendIntervalMs((uint32_t)v);

@@ -33,12 +33,15 @@
 static WheelConnState_t _wheelsStorage[WHEEL_COUNT];
 static bool _bleAutoReconnectFlag = true;
 
-// Mutex serializing all GATT writes across tasks.
-// The BLE GATT client is not thread-safe: concurrent writeValue() calls from
-// different RTOS tasks (motor task on Core 0, telemetry on Core 1, connect
-// init on Core 0) produce "Unknown ESP_ERR" and corrupt the GATT state.
-// Every _sendCommand() caller must hold this before touching the BLE stack.
-static SemaphoreHandle_t _bleTxMutex = nullptr;
+// One lock per wheel. Concurrent writeValue() calls on the same link corrupt its
+// GATT state; separate links are independent, so a slow wheel must not hold up
+// commands for the other one.
+static SemaphoreHandle_t _txMutex[WHEEL_COUNT] = {};
+
+// Time a command has been waiting for the wheel's confirmation, 0 = none waiting
+static volatile uint32_t _unconfirmedSinceMs[WHEEL_COUNT] = {};
+static volatile uint32_t _confirmMs[WHEEL_COUNT] = {};       // last measured
+static volatile uint32_t _confirmWorstMs[WHEEL_COUNT] = {};  // on this link
 
 // Motor STOP log filter (used with TAG_MOTOR logging).
 static volatile bool _motorStopLogEnabled = true;
@@ -363,6 +366,9 @@ static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble
             d.openStatus = p->open.status;
             if (p->open.status == ESP_GATT_OK) {
                 d.connId = p->open.conn_id;
+                _unconfirmedSinceMs[i] = 0;
+                _confirmMs[i] = 0;
+                _confirmWorstMs[i] = 0;
                 d.lastRxMs = 0;
                 d.rssi = 0;
                 d.rssiMin = 0;
@@ -719,11 +725,13 @@ static void _transportClearLinkState(WheelConnState_t& w, int idx) {
 // other core would call through a null pointer. On timeout they stay, the flags
 // already block new writes and the next connect replaces them.
 static void _closeForSend(WheelConnState_t& w, int idx) {
-    const bool locked = _bleTxMutex && xSemaphoreTake(_bleTxMutex, pdMS_TO_TICKS(200)) == pdTRUE;
+    SemaphoreHandle_t mutex = _txMutex[idx];
+    const bool locked = mutex && xSemaphoreTake(mutex, pdMS_TO_TICKS(200)) == pdTRUE;
     w.connected = false;
     w.protocolReady = false;
-    if (locked || !_bleTxMutex) _transportClearLinkState(w, idx);
-    if (locked) xSemaphoreGive(_bleTxMutex);
+    if (locked || !mutex) _transportClearLinkState(w, idx);
+    if (locked) xSemaphoreGive(mutex);
+    _unconfirmedSinceMs[idx] = 0;
 }
 
 static bool _transportIsProtocolConnected(const WheelConnState_t& w) {
@@ -1153,8 +1161,9 @@ bool _sendCommand(int idx, uint8_t serviceId, uint8_t paramId,
     _txStatsCountAttempt(paramId, payload, payloadLen);
     if (!_transportLinkReadyForSend(w)) return false;
 
-    // Serialize all GATT writes across tasks (motor task Core 0, telemetry Core 1).
-    if (_bleTxMutex && xSemaphoreTake(_bleTxMutex, pdMS_TO_TICKS(200)) != pdTRUE) {
+    // Serialize writes to this wheel (its motor task Core 0, telemetry Core 1).
+    SemaphoreHandle_t mutex = _txMutex[idx];
+    if (mutex && xSemaphoreTake(mutex, pdMS_TO_TICKS(200)) != pdTRUE) {
         return _handleTxFailure(idx, serviceId, paramId, "tx mutex timeout");
     }
 
@@ -1175,6 +1184,8 @@ bool _sendCommand(int idx, uint8_t serviceId, uint8_t paramId,
             }
 #if M25_TRANSPORT_BLE
             try {
+                const uint32_t sendMs = millis();
+                if (_unconfirmedSinceMs[idx] == 0) _unconfirmedSinceMs[idx] = sendMs | 1;
                 bool sent = w.rxChar->writeValue(buf, len, w.rxWriteWithResponse);
                 if (!sent) {
                     // write-with-response: server rejected or timed out
@@ -1182,6 +1193,9 @@ bool _sendCommand(int idx, uint8_t serviceId, uint8_t paramId,
                 }
                 else {
                     _clearTxFailureState(w);
+                    _unconfirmedSinceMs[idx] = 0;
+                    _confirmMs[idx] = millis() - sendMs;
+                    if (_confirmMs[idx] > _confirmWorstMs[idx]) _confirmWorstMs[idx] = _confirmMs[idx];
                     ok = true;
                     _bleRecordFrame(BLE_REC_TX, (uint8_t)idx, buf, len);
                 }
@@ -1212,7 +1226,7 @@ bool _sendCommand(int idx, uint8_t serviceId, uint8_t paramId,
         ok = _handleTxFailure(idx, serviceId, paramId, "wheel not connected");
     }
 
-    if (_bleTxMutex) xSemaphoreGive(_bleTxMutex);
+    if (mutex) xSemaphoreGive(mutex);
     _txStatsCountResult(ok);
     return ok;
 }
@@ -2126,9 +2140,10 @@ bool _connectWheel(int idx) {
 
 void bleInit(const char* deviceName) {
     // Create the GATT-write mutex before any possible _sendCommand() call.
-    if (!_bleTxMutex) {
-        _bleTxMutex = xSemaphoreCreateMutex();
-        if (!_bleTxMutex) LOG_ERROR(TAG_BLE, "failed to create TX mutex");
+    for (SemaphoreHandle_t& mutex : _txMutex) {
+        if (mutex) continue;
+        mutex = xSemaphoreCreateMutex();
+        if (!mutex) LOG_ERROR(TAG_BLE, "failed to create TX mutex");
     }
 
     // Populate mutable wheel config from compile-time device_config.h defaults
@@ -2469,8 +2484,22 @@ struct _MotorCmd {
     float   right;
 };
 
-static QueueHandle_t  _motorQueue = nullptr;
-static volatile bool  _motorWriteOk = true;   // cleared by task on write failure
+static QueueHandle_t  _motorQueue[WHEEL_COUNT] = {};
+static volatile bool  _motorWriteOk[WHEEL_COUNT] = { true, true };   // cleared by task on write failure
+static volatile uint32_t _lastSpeedWriteMs[WHEEL_COUNT] = {};
+
+static bool _unconfirmedTooLong(int idx) {
+    const uint32_t since = _unconfirmedSinceMs[idx];
+    // Signed: the start time is rounded up by |1 and may lie 1 ms ahead
+    return since != 0 && (int32_t)(millis() - since) > WHEEL_CONFIRM_TIMEOUT_MS;
+}
+
+int bleUnresponsiveWheel() {
+    for (int i = 0; i < WHEEL_COUNT; i++) {
+        if (_wheelActive(i) && _unconfirmedTooLong(i)) return i;
+    }
+    return -1;
+}
 
 static bool _writeDriveModeIfNeeded(int idx, uint8_t targetMode) {
     if (idx < 0 || idx >= WHEEL_COUNT) return false;
@@ -2479,9 +2508,9 @@ static bool _writeDriveModeIfNeeded(int idx, uint8_t targetMode) {
     WheelConnState_t& w = _wheels[idx];
     uint32_t now = millis();
     // The wheel can silently drop out of remote mode on its own watchdog with
-    // no notification back to us, so a cache match alone is not enough - force
-    // a real re-write at the same margin as the ARMED keep-alive.
-    bool staleCache = (now - w.lastDriveModeWriteMs) >= ARMED_KEEPALIVE_INTERVAL_MS;
+    // no notification back to us, so a cache match alone is not enough.
+    bool staleCache = (now - w.lastDriveModeWriteMs) >= DRIVE_MODE_REFRESH_MS ||
+        (now - _lastSpeedWriteMs[idx]) >= DRIVE_MODE_GAP_MS;
     if (w.driveModeBits == targetMode && !staleCache) return true;
 
     bool sent = _sendCommand(idx, M25_SRV_APP_MGMT, M25_PARAM_WRITE_DRIVE_MODE, &targetMode, 1);
@@ -2495,139 +2524,147 @@ static bool _writeDriveModeIfNeeded(int idx, uint8_t targetMode) {
     return sent;
 }
 
-static void _bleMotorTask(void* /*pv*/) {
+static void _bleMotorTask(void* pv) {
+    const int i = (int)(intptr_t)pv;
+    WheelConnState_t& w = _wheels[i];
     _MotorCmd cmd;
-    uint32_t motorFailStreak = 0;  // consecutive failed write cycles (any wheel)
-    uint32_t stopLogCounter[WHEEL_COUNT] = { 0, 0 };
-    uint32_t modeGateFailStreak[WHEEL_COUNT] = { 0, 0 };
+    uint32_t failStreak = 0;
+    uint32_t stopLogCounter = 0;
+    uint32_t modeGateFailStreak = 0;
     for (;;) {
-        if (xQueueReceive(_motorQueue, &cmd, portMAX_DELAY) != pdTRUE) continue;
+        if (xQueueReceive(_motorQueue[i], &cmd, portMAX_DELAY) != pdTRUE) continue;
+        if (!_wheelActive(i)) continue;
 
-        bool ok = true;
-        for (int i = 0; i < WHEEL_COUNT; i++) {
-            if (!_wheelActive(i)) continue;
+        const char* wn = w.name ? w.name : "?";
+        // Last check before the radio: never drive on while the other wheel is stuck
+        if (!cmd.isStop && bleUnresponsiveWheel() >= 0) cmd.isStop = true;
 
-            if (Logger::instance().isTagEnabled(TAG_MOTOR)) {
-                const char* wn = _wheels[i].name ? _wheels[i].name : "?";
-                if (!bleIsConnected(i)) {
-                    LOG_DEBUG(TAG_MOTOR, "-> %s (not connected)", wn);
-                }
-                else if (cmd.isStop) {
-                    if (_motorStopLogEnabled) {
-                        stopLogCounter[i]++;
-                        uint16_t every = _motorStopLogEvery;
-                        if (every == 0) every = 1;
-                        if ((stopLogCounter[i] % every) == 0) {
-                            LOG_DEBUG(TAG_MOTOR, "-> %s STOP (%lu)%s",
-                                wn,
-                                (unsigned long)stopLogCounter[i],
-                                (every > 1) ? " [throttled]" : "");
-                        }
+        const float pct = (i == WHEEL_LEFT) ? -cmd.left : cmd.right;
+        const bool connected = bleIsConnected(i);
+
+        if (Logger::instance().isTagEnabled(TAG_MOTOR)) {
+            if (!connected) {
+                LOG_DEBUG(TAG_MOTOR, "-> %s (not connected)", wn);
+            }
+            else if (cmd.isStop) {
+                if (_motorStopLogEnabled) {
+                    stopLogCounter++;
+                    uint16_t every = _motorStopLogEvery;
+                    if (every == 0) every = 1;
+                    if ((stopLogCounter % every) == 0) {
+                        LOG_DEBUG(TAG_MOTOR, "-> %s STOP (%lu)%s", wn,
+                            (unsigned long)stopLogCounter, (every > 1) ? " [throttled]" : "");
                     }
                 }
-                else {
-                    float pct = (i == WHEEL_LEFT) ? -cmd.left : cmd.right;
-                    LOG_DEBUG(TAG_MOTOR, "-> %s %.0f%%", wn, (double)pct);
-                }
             }
+            else {
+                LOG_DEBUG(TAG_MOTOR, "-> %s %.0f%%", wn, (double)pct);
+            }
+        }
 
-            if (!bleIsConnected(i)) continue;
-
-            WheelConnState_t& w = _wheels[i];
+        bool ok = true;
+        if (connected) {
             // Stop: clear CRUISE so wheel reverts to REMOTE-only mode.
             // Drive: target REMOTE-only (0x04). CRUISE (0x06) is only used during the
             // arm/latch handshake; writing it mid-session can disrupt the wheel's state
             // machine and prevent speed commands from taking effect.
-            uint8_t targetDriveMode = cmd.isStop
+            const uint8_t targetDriveMode = cmd.isStop
                 ? (uint8_t)((w.driveModeBits | M25_DRIVE_MODE_REMOTE) & (uint8_t)~M25_DRIVE_MODE_CRUISE)
                 : (uint8_t)(w.driveModeBits | M25_DRIVE_MODE_REMOTE);
 
+            bool modeOk = true;
             if (!cmd.isStop) {
-                bool modeOk = _writeDriveModeIfNeeded(i, targetDriveMode);
+                modeOk = _writeDriveModeIfNeeded(i, targetDriveMode);
                 if (!modeOk) {
                     _txStatsCountSpeedSkippedDueToMode();
-                    modeGateFailStreak[i]++;
-                    if (modeGateFailStreak[i] == 1 || (modeGateFailStreak[i] % 20) == 0) {
-                        const char* wn = _wheels[i].name ? _wheels[i].name : "?";
+                    modeGateFailStreak++;
+                    if (modeGateFailStreak == 1 || (modeGateFailStreak % 20) == 0) {
                         LOG_WARN(TAG_MOTOR, "%s speed skipped: drive mode update failed (streak=%lu, mode=0x%02X)",
-                            wn,
-                            (unsigned long)modeGateFailStreak[i],
-                            targetDriveMode);
+                            wn, (unsigned long)modeGateFailStreak, targetDriveMode);
                     }
                 }
-                else if (modeGateFailStreak[i] > 0) {
-                    const char* wn = _wheels[i].name ? _wheels[i].name : "?";
+                else if (modeGateFailStreak > 0) {
                     LOG_INFO(TAG_MOTOR, "%s drive mode gate recovered after %lu skipped speed writes",
-                        wn,
-                        (unsigned long)modeGateFailStreak[i]);
-                    modeGateFailStreak[i] = 0;
+                        wn, (unsigned long)modeGateFailStreak);
+                    modeGateFailStreak = 0;
                 }
-                ok &= modeOk;
-                if (!modeOk) continue;
+                ok = modeOk;
+
+                // The mode write may have blocked; a newer command makes this one stale
+                _MotorCmd newer;
+                if (modeOk && xQueuePeek(_motorQueue[i], &newer, 0) == pdTRUE && newer.isStop) continue;
             }
 
-            uint8_t spd[2];
-            if (cmd.isStop) {
-                spd[0] = spd[1] = 0;
-            }
-            else {
-                float   pct = (i == WHEEL_LEFT) ? -cmd.left : cmd.right;
-                int16_t raw = (int16_t)constrain(pct * M25_SPEED_SCALE,
-                    -(float)M25_MAX_SPEED_MMPS, (float)M25_MAX_SPEED_MMPS);
-                spd[0] = (uint8_t)((raw >> 8) & 0xFF);
-                spd[1] = (uint8_t)(raw & 0xFF);
-            }
-
-            bool sent = _sendCommand(i, M25_SRV_APP_MGMT, M25_PARAM_WRITE_REMOTE_SPEED, spd, 2);
-            if (!sent && Logger::instance().isTagEnabled(TAG_BLE)) {
-                LOG_WARN(TAG_BLE, "motor write failed on wheel %d", i);
-            }
-            ok &= sent;
-
-            if (cmd.isStop && sent) {
-                bool modeOk = _writeDriveModeIfNeeded(i, targetDriveMode);
-                if (!modeOk && Logger::instance().isTagEnabled(TAG_BLE)) {
-                    LOG_WARN(TAG_BLE, "stop drive mode restore failed on wheel %d", i);
+            if (modeOk) {
+                uint8_t spd[2] = { 0, 0 };
+                if (!cmd.isStop) {
+                    int16_t raw = (int16_t)constrain(pct * M25_SPEED_SCALE,
+                        -(float)M25_MAX_SPEED_MMPS, (float)M25_MAX_SPEED_MMPS);
+                    spd[0] = (uint8_t)((raw >> 8) & 0xFF);
+                    spd[1] = (uint8_t)(raw & 0xFF);
                 }
-                ok &= modeOk;
+
+                bool sent = _sendCommand(i, M25_SRV_APP_MGMT, M25_PARAM_WRITE_REMOTE_SPEED, spd, 2);
+                if (!sent && Logger::instance().isTagEnabled(TAG_BLE)) {
+                    LOG_WARN(TAG_BLE, "motor write failed on wheel %d", i);
+                }
+                ok &= sent;
+
+                // Before the time below is updated, otherwise a gap would never be seen here
+                if (cmd.isStop && sent) {
+                    bool restored = _writeDriveModeIfNeeded(i, targetDriveMode);
+                    if (!restored && Logger::instance().isTagEnabled(TAG_BLE)) {
+                        LOG_WARN(TAG_BLE, "stop drive mode restore failed on wheel %d", i);
+                    }
+                    ok &= restored;
+                }
+                if (sent) _lastSpeedWriteMs[i] = millis();
             }
         }
+
         // First failure always logged; subsequent every 20 cycles.
         if (!ok) {
-            motorFailStreak++;
-            if (motorFailStreak == 1 || (motorFailStreak % 20) == 0) {
-                LOG_ERROR(TAG_MOTOR, "write FAILED (streak: %u cycles)",
-                    (unsigned)motorFailStreak);
+            failStreak++;
+            if (failStreak == 1 || (failStreak % 20) == 0) {
+                LOG_ERROR(TAG_MOTOR, "%s write FAILED (streak: %u cycles)", wn, (unsigned)failStreak);
             }
         }
-        else if (motorFailStreak > 0) {
-            LOG_INFO(TAG_MOTOR, "write recovered after %u failed cycles",
-                (unsigned)motorFailStreak);
-            motorFailStreak = 0;
+        else if (failStreak > 0) {
+            LOG_INFO(TAG_MOTOR, "%s write recovered after %u failed cycles", wn, (unsigned)failStreak);
+            failStreak = 0;
         }
-        _motorWriteOk = ok;
+        _motorWriteOk[i] = ok;
         vTaskDelay(pdMS_TO_TICKS(10));  // yield to IDLE0 between cycles
     }
 }
 
+static bool _postMotorCmd(const _MotorCmd& c) {
+    if (!_motorQueue[WHEEL_LEFT] || !_motorQueue[WHEEL_RIGHT]) return false;
+    for (QueueHandle_t q : _motorQueue) xQueueOverwrite(q, &c);
+    return true;
+}
+
 void bleStartMotorTask() {
     // Queue of 1: xQueueOverwrite always keeps the newest command
-    _motorQueue = xQueueCreate(1, sizeof(_MotorCmd));
-    if (!_motorQueue) {
-        LOG_ERROR(TAG_BLE, "failed to create motor queue");
-        return;
+    for (QueueHandle_t& q : _motorQueue) {
+        q = xQueueCreate(1, sizeof(_MotorCmd));
+        if (!q) {
+            LOG_ERROR(TAG_BLE, "failed to create motor queue");
+            return;
+        }
     }
     // Pin to Core 0 where the BLE stack lives; priority 5 matches BLE event task
-    xTaskCreatePinnedToCore(_bleMotorTask, "ble_motor", 4096, nullptr, 5, nullptr, 0);
-    LOG_INFO(TAG_BLE, "Motor write task started on Core 0");
+    xTaskCreatePinnedToCore(_bleMotorTask, "motor_left", 4096, (void*)(intptr_t)WHEEL_LEFT, 5, nullptr, 0);
+    xTaskCreatePinnedToCore(_bleMotorTask, "motor_right", 4096, (void*)(intptr_t)WHEEL_RIGHT, 5, nullptr, 0);
+    LOG_INFO(TAG_BLE, "Motor write tasks started on Core 0");
 }
 
 bool bleLastMotorWriteOk() {
-    return _motorWriteOk;
+    return _motorWriteOk[WHEEL_LEFT] && _motorWriteOk[WHEEL_RIGHT];
 }
 
 void bleResetMotorWriteOk() {
-    _motorWriteOk = true;
+    for (volatile bool& ok : _motorWriteOk) ok = true;
 }
 
 uint32_t bleGetLastNotifyMs(int idx) {
@@ -2645,11 +2682,7 @@ void bleResetNotifyTimers() {
 }
 
 bool bleSendStop() {
-    if (_motorQueue) {
-        _MotorCmd c = { true, 0.0f, 0.0f };
-        xQueueOverwrite(_motorQueue, &c);
-        return true;
-    }
+    if (_postMotorCmd({ true, 0.0f, 0.0f })) return true;
     // Fallback (task not started yet - e.g. during protocol init)
     uint8_t spd[2] = { 0, 0 };
     bool ok = true;
@@ -2664,11 +2697,7 @@ bool bleSendStop() {
 }
 
 bool bleSendMotorCommand(float leftPercent, float rightPercent) {
-    if (_motorQueue) {
-        _MotorCmd c = { false, leftPercent, rightPercent };
-        xQueueOverwrite(_motorQueue, &c);
-        return true;
-    }
+    if (_postMotorCmd({ false, leftPercent, rightPercent })) return true;
     // Fallback (motor task not yet running during protocol init)
     bool ok = true;
     for (int i = 0; i < WHEEL_COUNT; i++) {
@@ -3001,6 +3030,8 @@ void blePrintWheelDetails() {
             char sig[56];
             _rssiStr(_linkDiag[i], sig, sizeof(sig));
             _WD_LOG("  reception    : %s", sig);
+            _WD_LOG("  confirm time : last %lu ms, worst %lu ms",
+                (unsigned long)_confirmMs[i], (unsigned long)_confirmWorstMs[i]);
         }
 #endif
         _WD_LOG("  failCount    : %u / %u", (unsigned)w.consecutiveFails,

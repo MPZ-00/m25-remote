@@ -203,6 +203,9 @@ private:
     bool     _neutralConfirmed;     // neutral interlock passed since arming
     uint32_t _lastArmedKeepaliveMs; // millis() of last zero-speed keep-alive sent in ARMED state
     uint32_t _lastDriveCmdMs;       // millis() of the last drive command from the stick
+    uint32_t _wheelStuckMs;         // millis() when a wheel was last seen not confirming, 0 = none
+    bool     _wheelPauseSent;       // first stop of the current pause is out
+    uint32_t _wheelStuckLogMs;      // millis() of the last warning about it
     uint32_t _offCenterLogMs;       // millis() of the last "stick not centered" warning
     uint32_t _driveEntryMs;         // millis() when DRIVING state was entered (stale-notify watchdog anchor)
     uint32_t _reconnectNotBeforeMs; // earliest millis() to spawn first connect task (post-stop settle)

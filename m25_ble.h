@@ -451,6 +451,9 @@ void bleStartMotorTask();
 // failed (rc=-1 GATT error, connection drop, etc.).  Checked each update
 // by the supervisor watchdog; resets to true when the next write succeeds.
 bool bleLastMotorWriteOk();
+// Index of a wheel that has left a command unconfirmed for longer than
+// WHEEL_CONFIRM_TIMEOUT_MS, or -1 if all wheels keep up.
+int bleUnresponsiveWheel();
 // Reset the write-ok flag.  Call when re-arming after a failsafe so that
 // a stale failure from a previous connection does not trip the watchdog.
 void bleResetMotorWriteOk();

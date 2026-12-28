@@ -226,7 +226,7 @@ struct SupervisorConfig {
         , telemetryPollIntervalMs(10000)
         , lowBatteryThreshold(20)
         , notifyStaleTimeoutMs(0)    // disabled until confirmed with real wheels
-        , sendIntervalMs(50)
+        , sendIntervalMs(200)          // pace the wheels confirmed at so far, each command waits for a reply
     {}
 };
 

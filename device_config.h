@@ -216,6 +216,17 @@
 // adequate margin while the joystick is centred.
 #define ARMED_KEEPALIVE_INTERVAL_MS  80
 
+// While driving, a wheel that leaves a command unconfirmed this long stops both
+// wheels: one wheel driving alone would turn the chair.
+#define WHEEL_CONFIRM_TIMEOUT_MS  300
+// Both wheels must confirm in time for this long before driving resumes
+#define WHEEL_RESUME_HOLD_MS      500
+
+// The drive mode is repeated at this interval, or sooner after a gap in speed
+// commands long enough for the wheel to leave remote mode by itself.
+#define DRIVE_MODE_REFRESH_MS     1000
+#define DRIVE_MODE_GAP_MS         400
+
 // Allowed range of the serial 'sendrate' command (ms between drive commands)
 #define SEND_INTERVAL_MIN_MS  20
 #define SEND_INTERVAL_MAX_MS  300

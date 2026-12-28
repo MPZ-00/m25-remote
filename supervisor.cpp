@@ -41,6 +41,9 @@ Supervisor::Supervisor(Mapper& mapper, const SupervisorConfig& config)
     , _neutralConfirmed(false)
     , _lastArmedKeepaliveMs(0)
     , _lastDriveCmdMs(0)
+    , _wheelStuckMs(0)
+    , _wheelPauseSent(false)
+    , _wheelStuckLogMs(0)
     , _offCenterLogMs(0)
     , _driveEntryMs(0)
     , _reconnectNotBeforeMs(0)
@@ -365,6 +368,34 @@ void Supervisor::processInput(const ControlState& control) {
             LOG_WARN(TAG_SAFETY, "Unsafe input while driving");
             sendStop();
             return;
+        }
+
+        // A wheel that does not confirm may still run its last command. Stop the
+        // other one too, and restart from zero speed once both keep up again.
+        const int stuck = bleUnresponsiveWheel();
+        if (stuck >= 0) {
+            if (_wheelStuckLogMs == 0 || millis() - _wheelStuckLogMs >= 5000) {
+                _wheelStuckLogMs = millis();
+                LOG_WARN(TAG_SAFETY, "Drive paused: %s wheel did not confirm within %d ms",
+                    stuck == WHEEL_LEFT ? "left" : "right", WHEEL_CONFIRM_TIMEOUT_MS);
+            }
+            _wheelStuckMs = millis() | 1;
+        }
+        if (_wheelStuckMs != 0) {
+            if (stuck >= 0 || (int32_t)(millis() - _wheelStuckMs) < WHEEL_RESUME_HOLD_MS) {
+                ControlState paused = control;
+                paused.mode = DRIVE_MODE_STOP;
+                CommandFrame stopCmd;
+                _mapper.map(paused, stopCmd);
+                if (millis() - _lastDriveCmdMs >= _config.sendIntervalMs || !_wheelPauseSent) {
+                    _wheelPauseSent = true;
+                    _lastDriveCmdMs = millis();
+                    sendStop();
+                }
+                return;
+            }
+            _wheelStuckMs = 0;
+            _wheelPauseSent = false;
         }
 
         // Only motion waits; stops above and in the watchdogs go out at once
@@ -905,6 +936,8 @@ void Supervisor::transitionTo(SupervisorState newState) {
     // before the first motor command is even sent.
     if (newState == SUPERVISOR_DRIVING) {
         bleResetNotifyTimers();
+        _wheelStuckMs = 0;
+        _wheelPauseSent = false;
         _lastDriveCmdMs = millis() - _config.sendIntervalMs;  // first command goes out at once
         _driveEntryMs = millis();  // anchor for the stale-notify watchdog
         _deadzoneStopLatched = false;
