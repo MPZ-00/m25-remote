@@ -1,275 +1,91 @@
 # ESP32 M25 remote control: roadmap
+**Goal:** a standalone remote that covers what the vendor remote and app do, in its own enclosure.
 
-**Goal:** Fully standalone remote with vendor ECS + mobile app features, in a custom enclosure.
+Ordered by what blocks daily use, not by date. "Done" means it is in the firmware. "Proven on the chair" means it has also worked on real wheels with someone seated.
 
-**Hardware target:** ESP32-WROOM-32 (ESP32-D0WD-V3)
+## Where it stands
+The remote connects to both wheels and drives a real chair with the joystick. It is not ready for daily use, because the Bluetooth link drops too often while driving.
 
-**Last updated:** 2026-05-24
-
----
-
-## Current state
-
-- Bidirectional BLE working (dual-wheel, AES-128-CBC encryption, per-wheel)
-- Supervisor state machine with watchdogs, failsafe, auto-reconnect
-- Per-wheel retry budgets with hard BLE state reset on failure
-- Mapper with response curves, ramping, differential drive, speed limits
-- Serial REPL (`help`, `status`, `stop`, `reconnect`, `reset`, `debug <flag>`, `assist`, `config show`)
-- Response parsing: ACK validation, battery %, firmware version, distance/cruise values
-- Supervisor polls telemetry every 10 s (configurable)
-- NVS persistence: MAC addresses, AES keys, assist level. All survive reboot and reflash.
-- Assist level re-synced to wheel on every BLE reconnect
-- `fake_wheel/` simulator for dev without real hardware
-
----
-
-## Phase 1: Core safety ✅
-
-| Task | Status |
+| Area | State |
 |---|---|
-| Mapper (curves, deadzone, ramping, differential drive, speed limits) | ✅ `mapper.h/.cpp` |
-| Supervisor state machine (DISCONNECTED -> CONNECTING -> PAIRED -> ARMED -> DRIVING -> FAILSAFE) | ✅ `supervisor.h/.cpp` |
-| Input watchdog + link watchdog + heartbeat keepalive | ✅ |
-| Auto-reconnect with per-wheel retry budgets | ✅ |
-| Shared types (ControlState, CommandFrame, VehicleState, enums) | ✅ `types.h` |
-| Response parsing: ACK/NACK, battery %, firmware version, cruise values | ✅ `m25_ble.h/.cpp` |
-| Unit tests (mapper + supervisor) | ✅ `tests/test_mapper/`, `tests/test_supervisor/` |
-
----
-
-## Phase 2: Telemetry & UI (in progress)
-
-### 2.1 Battery monitoring (partial)
-
-| Item | Status |
-|---|---|
-| `READ_SOC` command + parse (1 byte: battery %) | ✅ done in Phase 1 |
-| Periodic polling in supervisor (`telemetryPollIntervalMs`, default 10 s) | ✅ |
-| Per-wheel battery state (`WheelConnState_t::batteryPct/batteryValid`) | ✅ |
-| `VehicleState::lowBattery` flag (either wheel < threshold) | ✅ |
-| Serial low-battery warning log | ✅ |
-| LED pattern for low battery | ⏳ blocked on 2.3 |
-| Speed limiting on low battery | ⏳ mapper integration pending |
-
-### 2.2 Firmware version ✅
-
-| Item | Status |
-|---|---|
-| `READ_SW_VERSION` command + parse (4 bytes: dev_state, major, minor, patch) | ✅ `bleGetFirmwareVersion()` |
-| Display on boot / via serial | ✅ |
-
-### 2.3 Button-based UI (partial)
-
-| Item | Status |
-|---|---|
-| Assist level cycling: NVS persist, re-sync on connect | ✅ `nvs_config.h` |
-| LED blink feedback for assist level | ⏳ |
-| Buzzer confirmation on assist change | ⏳ |
-| Hill-hold toggle (HILL_HOLD long-press) | ⏳ |
-| Profile selection via button | ⏳ |
-
-### 2.4 Settings persistence ✅
-
-| Item | Status |
-|---|---|
-| NVS: MAC addresses + AES keys | ✅ |
-| NVS: assist level (load on boot, re-sync to wheel on connect) | ✅ `nvs_config.h` |
-| `config show` serial command (reports NVS/env/.h source per field) | ✅ |
-
-### 2.5 Serial REPL ✅
-
-| Item | Status |
-|---|---|
-| Core commands (`help`, `status`, `stop`, `reconnect`, `reset`) | ✅ |
-| Debug flag system (per-flag `ble`/`state`/`motor`/`buttons`/`heartbeat`) | ✅ |
-| Wheel status dump (`blePrintWheelDetails`) | ✅ |
-| Assist level commands (`assist`, `setmac`, `setkey`) | ✅ |
-
-### 2.6 NVS: joystick calibration ⏳
-
-- Save center X/Y after `joystickRecalibrate()` to NVS; load in `joystickInit()`
-- Same `Preferences` pattern as assist level. Low effort, high value.
-- Calibration is currently lost on reboot
-
-### 2.7 Boot assist level feedback ⏳
-
-- Short buzzer sequence on boot: 1 beep = Indoor, 2 = Outdoor, 3 = Learning
-- User always knows active level without reading serial
-
----
-
-## Phase 3: Drive features ⏳
-
-### 3.1 Runtime WHEEL_MODE switching
-
-- `WHEEL_MODE` is compile-time only (`DUAL/LEFT_ONLY/RIGHT_ONLY`)
-- Serial command `wheels left|right|dual` + NVS persist; no reflash needed for bench testing
-
-### 3.2 RSSI-gated arming
-
-- Block arming if BLE signal below threshold
-- Warn on signal degradation mid-session
-- Safety-relevant for a wheelchair remote
-
-### 3.3 Distance tracking (cruise values)
-
-- `READ_CRUISE_VALUES` (Service 0x01, Param 0xD1); response parser already in place
-- Route parsed distance/speed to serial and `VehicleState`
-- Trip distance reset
-
-### 3.4 Cruise control
-
-- Extend `WRITE_DRIVE_MODE` for cruise bit
-- Button toggle + safety checks
-
-### 3.5 Drive profile presets
-
-- `profiles.h` generated by `tools/generate_profiles.py`, already in repo
-- Profile switching via button menu
-- Store current profile in NVS
-
----
-
-## Phase 4: Enclosure ⏳ (next session)
-
-Up next: design and source a physical remote enclosure.
-
-### Must-haves
-
-| Component | Notes |
-|---|---|
-| ESP32 dev board | Current: generic 38-pin WROOM-32 |
-| Battery | Type TBD (LiPo + TP4056 or 18650) |
-| Analog joystick | Must use ADC1 pins (GPIO 32-39). ADC2 is disabled when BLE radio is active. |
-| Buttons x 2-3 | Buttons have built-in LEDs; LED is the primary feedback channel |
-| Wiring / connectors | |
-
-### Button functions
-
-| Function | Notes |
-|---|---|
-| Power | On/off |
-| Assist level cycle | Double-tap or long-press variants acceptable |
-| Hill-hold toggle | |
-
-3 functions, possibly collapsible to 2 buttons with multi-function. Button count TBD at enclosure session.
-
-### Open questions
-
-- Button count final: 2 or 3?
-- Joystick type: thumb stick vs full joystick?
-- Battery: LiPo + TP4056, or 18650?
-- Mounting: wrist-mount, handlebar clamp, or handheld?
-- Case: 3D-printed custom vs off-the-shelf project box?
-
----
-
-## Phase 5: Advanced features ⏳
-
-### 5.1 Wheel battery to remote LED
-
-- Telemetry parser already receives battery % from wheels
-- Map to `LED_BATTERY_PIN` patterns; data arrives, just needs routing to UI
-
-### 5.2 Profile upload to wheel
-
-- `profiles.h` has drive profile structs + BLE write infrastructure
-- Last mile: push a profile over BLE
-
-### 5.3 WiFi web interface
-
-- ESP32 access point mode
-- Web UI for settings (profiles, deadzone, calibration, diagnostics)
-- REST API; HTML/JS from PROGMEM
-
-### 5.4 Joystick calibration wizard
-
-- Calibration wizard with NVS storage
-- Auto-calibration on boot option
-
----
-
-## Phase 6: Parking and diagnostics ⏳ (low priority)
-
-### 6.1 Precision control / parking mode
-
-- Low-speed override (max 20% speed)
-- Reduced deadzone, minimal ramping
-- Explicit entry via button combo
-
-### 6.2 Drive profile management
-
-- Read/write drive profile + parameters (Service 0x06, 0x07)
-- Parameter customization; requires developer mode
-
-### 6.3 Memory and statistics
-
-- `STATS` service (Service 0x0B): runtime hours, push count
-- `RTC` service (Service 0x0E): read/write clock, event timestamps
-- `MEMORY` service (Service 0x09): low-level parameter access
-
-### 6.4 OTA firmware updates
-
-- OTA update via WiFi
-- Version management + rollback on failure
-
----
-
-## Key files
-
-| File | Role |
-|---|---|
-| `remote_control.ino` | `setup()` / `loop()`, button dispatch, system state machine |
-| `m25_ble.h` / `m25_ble.cpp` | M25 BLE stack (AES-128-CBC, GATT, response parser) |
-| `supervisor.h` / `supervisor.cpp` | State machine, watchdogs, reconnect (**SAFETY-CRITICAL**) |
-| `mapper.h` / `mapper.cpp` | Input to command transformation (**SAFETY-CRITICAL**) |
-| `types.h` | Shared data structures |
-| `device_config.h` | All pin/timing/feature config (compiled fallback) |
-| `nvs_config.h` | NVS persistence (MACs, keys, assist level) |
-| `serial_commands.h` | UART REPL |
-| `joystick.h` | ADC1 oversampling, deadzone, recalibrate |
-| `Logger.h` / `Logger.cpp` | Tag-based logger; `logForced()` bypasses filters for safety events |
-| `fake_wheel/` | Simulated M25 wheel for dev without real hardware |
-| `tests/` | Unit tests: `test_mapper/`, `test_supervisor/` |
-| `tools/` | Code generators (require m5squared Python toolkit) |
-| `archive/` | Experiment graveyard (`wifi_joystick`, `m25_wheel_rfcomm`) |
-
----
-
-## Testing
-
-### Unit tests (ESP32 hardware required)
-- Mapper: response curves, ramping, differential drive, speed limits
-- Supervisor: state transitions, watchdog timeouts, failsafe triggers
-
-### Integration tests
-- End-to-end BLE command/response cycles with `fake_wheel/`
-- Multi-wheel synchronization
-- Error recovery (connection loss, battery low, NACK)
-
-### Physical tests (safety-critical, requires real M25)
-- Smooth acceleration/deceleration
-- Emergency stop response time (< 100 ms)
-- Watchdog trigger under real load
-- Assist level sync across power cycles
-
----
-
-## Status summary
-
-| Phase | Priority | State |
-|---|---|---|
-| 1: Core safety | critical | ✅ done |
-| 2: Telemetry & UI | high | in progress |
-| 3: Drive features | high | planned |
-| 4: Enclosure | high | next session |
-| 5: Advanced features | medium | planned |
-| 6: Parking & diagnostics | low | planned |
-
----
+| Driving with the joystick | proven on the chair |
+| Bluetooth link | **unreliable, blocks everything else** |
+| Safety functions | done, gaps listed below |
+| Buttons, LEDs, buzzer | done |
+| Settings and diagnostics over serial | done |
+| Enclosure | printable drafts exist, final layout open |
+
+## 1. A link that holds
+Evidence from field logs, before the latest changes: 19 drops in 40 minutes armed or driving, 7 in 140 minutes connected but disarmed. 25 of 27 drops with a signal reading were at -80 dBm or worse. Two later ones happened at about -70 dBm, so weak signal may not explain all of them.
+
+**In the firmware, effect on the drops not measured yet:**
+- Full transmit power (+9 dBm)
+- MTU requested on every new link, so frames are no longer cut on the first connection
+- About 40% fewer messages while driving, pace adjustable with `sendrate`
+- One sender per wheel, so a slow wheel no longer delays a stop for the other
+- Both wheels stop when one leaves a command unconfirmed for 300 ms
+
+**Open:**
+- Measure drops, pauses and `confirm time` (shown by `wheels`) with these changes
+- Find out whether the drops follow the side the remote is mounted on or the wheel
+- Try a board with an external antenna (ESP32-WROOM-32U)
+- Measure how long a wheel keeps moving after the last command it received. This decides how dangerous a lost link is, and how often the drive mode must be repeated.
+- An absent wheel blocks each connection attempt for 30 s
+
+**Done when:** a normal drive runs without drops, and a deliberately cut link stops the chair in a known time.
+
+## 2. Safety gaps
+- **Deadman:** `NO_DEADMAN_HARDWARE` is set, so moving the stick is enough to drive. The [redesign spec](docs/superpowers/specs/2026-07-26-remote-control-redesign-design.md) drops the deadman button, `device_config.h` still plans one. Needs a decision.
+- **Emergency stop:** the button sends its stop over Bluetooth and cannot reach a wheel without a link. Stop time on the chair is not measured.
+- **Supervisor tests:** `tests/test_supervisor/` only covers enums, config defaults and the mapper hand-off. State changes, watchdogs, failsafe and the pause on a silent wheel need tests.
+- **Auto-arm skips the assist level:** with `autoarm on`, the level is not sent to the wheels after connecting.
+- **Weak signal:** it is logged, but neither blocks arming nor warns the user.
+
+## 3. Enclosure
+The main candidates are a modular stack and a tower on a channel mount (draft), see [`enclosure/`](enclosure/README.md). The joystick is an SMC30B, the buttons are 19 mm.
+
+**Open:**
+- Pick stack or tower
+- Settle the button count: the firmware uses four (E-stop, hill-hold, assist, power), the tower has room for three
+- Room and an opening for the external antenna, if it helps
+- Choose the power supply. `ENABLE_BATTERY_MONITOR` is ready for a LiPo on GPIO 36, but off.
+
+## 4. Everyday use
+- Show the wheel battery on the LED. The LED is wired to the remote's own battery reading, which is off by default. A low wheel battery already limits the speed and is logged.
+- Signal the assist level at boot with beeps. The LED already shows it.
+- Trip distance with reset. The total distance is already read from the wheels.
+
+## 5. Later
+No work planned until the link and the safety gaps are settled.
+
+- Cruise control
+- Parking mode with a low speed limit
+- Read and write the wheels' own drive profiles. `profiles.h` holds the data, nothing uses it yet.
+- Web page for settings, and updates over WiFi. WiFi shares the radio with Bluetooth, so this must not run while driving.
+- Wheel statistics, clock and memory access
+
+## Done
+**Driving**
+- Differential drive with response curve, ramp, turn softening, deadzone, and separate limits for forward and reverse
+- Feel presets, switchable by button and over serial
+- Guided joystick calibration, stored across restarts, including swapped or inverted axes
+
+**Safety**
+- State machine with input and link watchdogs, failsafe and automatic reconnect
+- Arming by button hold or stick gesture, only with a calibrated stick
+- Driving only starts after the stick was centered, and disarms after 60 s idle
+
+**Buttons and feedback**
+- Assist level, hill-hold, power and E-stop buttons with LED and buzzer feedback
+- Self-test for a freshly built remote
+
+**Settings and diagnostics**
+- Wheel credentials, assist level, drive feel and pin assignment stored across restarts
+- Switch between both wheels and a single wheel without reflashing
+- Battery, firmware version and distance read from the wheels
+- Event log in flash for tests without a PC, Bluetooth traffic recorder, signal strength per wheel
 
 ## Related
-
-- Upstream Python toolkit: [codeberg.org/roll2own/m5squared](https://codeberg.org/roll2own/m5squared)
-- Protocol docs: `doc/m25-protocol.md`, `doc/ble-cross-platform.md`
-- Generated files: `constants.h`, `profiles.h` (committed; build works without running generators)
+- Setup and commands: [`README.md`](README.md)
+- Protocol: [`doc/m25-protocol.md`](doc/m25-protocol.md), [`doc/ble-cross-platform.md`](doc/ble-cross-platform.md)
+- Python toolkit: [codeberg.org/roll2own/m5squared](https://codeberg.org/roll2own/m5squared)
