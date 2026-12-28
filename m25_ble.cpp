@@ -326,6 +326,14 @@ static void _rssiStr(const LinkDiag& d, char* out, size_t size) {
     else snprintf(out, size, "signal %d dBm, worst %d", (int)d.rssi, (int)d.rssiMin);
 }
 
+// Links without their own setting inherit DEFAULT. Lost on every stack deinit.
+static void _applyTxPower() {
+    BLEDevice::setPower(BLE_TX_POWER_LEVEL, ESP_BLE_PWR_TYPE_DEFAULT);
+    BLEDevice::setPower(BLE_TX_POWER_LEVEL, ESP_BLE_PWR_TYPE_SCAN);
+    Logger::instance().logForced(LogLevel::INFO, TAG_BLE, __FILE__, __LINE__,
+        "Transmit power %d dBm", BLEDevice::getPower(ESP_BLE_PWR_TYPE_DEFAULT));
+}
+
 // Runs on the BT task, after BLEClient handled the same event. DISCONNECT is
 // delivered once per registered client, hence the upSinceMs guard.
 static void _gattcDiagHandler(esp_gattc_cb_event_t event, esp_gatt_if_t, esp_ble_gattc_cb_param_t* p) {
@@ -1687,6 +1695,7 @@ bool _connectWheel(int idx) {
             w.consecutiveFails++;
             return false;
         }
+        _applyTxPower();
         LOG_INFO(TAG_BLE, "%s wheel: BLE stack reinitialized", wheelName);
     }
 
@@ -2136,6 +2145,7 @@ void bleInit(const char* deviceName) {
     BLEDevice::setCustomGattcHandler(_gattcDiagHandler);
     BLEDevice::setCustomGapHandler(_gapDiagHandler);
     BLEDevice::init(deviceName);
+    _applyTxPower();
     LOG_INFO(TAG_BLE, "Device initialized");
 #endif
 #if M25_TRANSPORT_RFCOMM

@@ -151,6 +151,8 @@ static const uint8_t M25_ASSIST_LEVEL_MAP[ASSIST_COUNT] = { 0, 1, 2 };
 #define BLE_CONN_INTERVAL_MAX     24     // 30 ms
 #define BLE_CONN_TIMEOUT          600    // 6 s
 #define BLE_RSSI_INTERVAL_MS      2000
+// Highest level the ESP32 radio supports; the stack default is +3 dBm
+#define BLE_TX_POWER_LEVEL        ESP_PWR_LVL_P9
 // The stack gives up on a silent wheel after 30 s
 #define BLE_CONNECT_ABSENT_MS     25000
 // GATT service discovery can lag after link-level connect on some wheels.
